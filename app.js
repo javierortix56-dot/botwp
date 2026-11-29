@@ -652,6 +652,7 @@ function cliente(ICONOS) {
         if (resolver.length > 6) html += `<label class="buscar glass">${ic('buscar')}<input data-buscar="p" placeholder="Buscar en pendientes" value="${esc(estado.busq.p)}"></label>`;
         const q = norm(estado.busq.p);
         const lista = resolver.filter((p) => estado.pFuente === 'todas' || p.fuente === estado.pFuente).filter((p) => !q || norm(p.titulo + ' ' + p.origen).includes(q));
+        estado.visiblesP = lista.map((p) => p.id);
         if (resolver.length > 1) html += `<div class="herr"><span class="pista">${enSel('p') ? 'Tocá para elegir' : '← posponer · deslizá · hecho →'}</span><button class="link" data-sel="p">${enSel('p') ? 'Listo' : 'Seleccionar varios'}</button></div>`;
         if (!resolver.length) html += `<div class="tarjeta glass">${listaP([], 'Nada pendiente. Tocá + para anotar algo.')}</div>`;
         else if (!lista.length) html += '<div class="tarjeta glass"><div class="vacio">Nada con ese filtro.</div></div>';
@@ -1153,7 +1154,7 @@ function cliente(ICONOS) {
     }
     if (t.dataset.sel) { estado.sel = enSel(t.dataset.sel) ? null : { tipo: t.dataset.sel, ids: new Set() }; return pintar(false); }
     if ('seltodos' in t.dataset) {
-      const ids = estado.sel.tipo === 'p' ? (estado.pend?.abiertos || []).filter((p) => p.tipo !== 'evento').map((p) => p.id) : estado.visibles;
+      const ids = estado.sel.tipo === 'p' ? estado.visiblesP || [] : estado.visibles;
       estado.sel.ids = estado.sel.ids.size === ids.length ? new Set() : new Set(ids);
       return pintar(false);
     }

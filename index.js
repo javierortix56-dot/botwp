@@ -608,11 +608,12 @@ function eventosAgenda(abiertos, agendaGoogle, ocultos = new Set()) {
 async function armarBrief({ etiqueta = '', resumenesChats = [], coincidencias = [], nuevoDesde = 0, aviso = '', pie = '' } = {}) {
   const hoy = asistente.hoyISO();
   const cfg = config.asistente || {};
-  const [abiertos, agendaG, cumples, ocultos] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples(), obtenerEventosOcultos()]);
+  const [abiertos, agendaG, todosCumples, ocultos] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples(), obtenerEventosOcultos()]);
+  const cumples = todosCumples.filter((c) => !esMiCumple(c));
   const pend = asistente.seccionPendientes(abiertos, { hoy, max: cfg.max_pendientes ?? 15, nuevoDesde });
   const eventos = eventosAgenda(abiertos, agendaG, ocultos);
   const agenda = asistente.seccionAgenda(eventos, { hoy, dias: cfg.dias_agenda ?? 7 });
-  const secCumples = asistente.seccionCumples(cumples.filter((c) => !esMiCumple(c)), { hoy, dias: cfg.dias_cumples ?? 7, recienDesde: nuevoDesde || Math.floor(Date.now() / 1000) - 86400 });
+  const secCumples = asistente.seccionCumples(cumples, { hoy, dias: cfg.dias_cumples ?? 7, recienDesde: nuevoDesde || Math.floor(Date.now() / 1000) - 86400 });
   const grupos = asistente.seccionGruposCorta(resumenesChats, { maxPorGrupo: cfg.temas_por_grupo ?? 3, hoy, marcaFecha: formato.marcaFecha });
   const intereses = formatearIntereses(coincidencias);
 
@@ -659,7 +660,7 @@ async function avisarCumplesDeHoy() {
   const hoy = asistente.hoyISO();
   const [cumples, contactos, avisados] = await Promise.all([obtenerCumples(), obtenerContactos().catch(() => new Map()), obtenerAjuste('cumples_avisados')]);
   const ya = avisados?.dia === hoy ? new Set(avisados.ids || []) : new Set();
-  const deHoy = cumples.filter((c) => Number(c.interesa) === 1 && asistente.proximoCumple(Number(c.dia), Number(c.mes), hoy).dias === 0 && !ya.has(Number(c.id)));
+  const deHoy = cumples.filter((c) => !esMiCumple(c) && Number(c.interesa) === 1 && asistente.proximoCumple(Number(c.dia), Number(c.mes), hoy).dias === 0 && !ya.has(Number(c.id)));
   for (const c of deHoy) {
     const wa = linkWhatsApp(c.nombre, contactos, asistente.textoSaludo(c.nombre));
     const edad = c.anio && Number(c.anio) > 1900 ? ` (cumple ${Number(hoy.slice(0, 4)) - Number(c.anio)})` : '';
