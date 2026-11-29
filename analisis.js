@@ -78,6 +78,10 @@ async function analizarConversacion(nombre, mensajes, llamar, config, individual
   const catalogo = opciones.modo === 'catalogo';
   const detalleAlto = catalogo || opciones.detalle === 'alto';
   const intereses = opciones.intereses ?? config.resumen?.intereses ?? [];
+  // Pendientes ya guardados de este chat: [{ pid, titulo }]. Gemini los referencia
+  // con "pid" para actualizar o cerrar el mismo ítem en vez de duplicarlo.
+  const abiertos = (opciones.abiertos || []).map((p) => ({ pid: Number(p.pid ?? p.id), titulo: String(p.titulo || '') })).filter((p) => p.pid > 0);
+  const pids = new Set(abiertos.map((p) => p.pid));
   const ordenados = [...mensajes].sort((a, b) => a.timestamp - b.timestamp || a.id - b.id);
   const tam = Math.max(1, Number(config.max_mensajes_por_batch) || 25);
   let temas = [];
@@ -103,7 +107,7 @@ Prioridad: acciones aún abiertas de ${yo}; novedades útiles; acuerdos de sus c
 para_mi=true solo con evidencia de pedido personal, compromiso explícito de ${yo} u obligación colectiva que claramente lo incluye. Una venta, pago ajeno, pregunta general o evento de otra persona NO es una obligación de ${yo}. Si es ambiguo, para_mi=false y no inventes una acción.
 Tipos: accion, pago, evento, info. estado: pendiente, resuelto, cancelado, informativo. Los asuntos resueltos pueden quedar como info breve si son acuerdos útiles; nunca como pendientes.
 ${detalleAlto ? REGLA_RELEVANCIA_ALTA.replace('{YO}', yo) : REGLA_RELEVANCIA_NORMAL} En chats individuales incluye una síntesis breve de acuerdos y temas sustanciales aunque no haya tareas. En grupos escolares conserva avisos de actividades, autorizaciones y fechas; no atribuyas a ${yo} pagos de otros.
-Intereses adicionales configurados: ${JSON.stringify(intereses)}.${catalogo ? '\n' + REGLA_CATALOGO.replace('{YO}', yo) : ''}
+Intereses adicionales configurados: ${JSON.stringify(intereses)}.${abiertos.length ? `\nPENDIENTES YA REGISTRADOS de este chat (DATOS): ${JSON.stringify(abiertos)}. Si un tema es el mismo asunto que uno de ellos, agrega "pid" con ese número (y estado "resuelto" o "cancelado" si los mensajes muestran que ya se hizo o ya no aplica). No crees un tema nuevo para un asunto que ya tiene pid.` : ''}${catalogo ? '\n' + REGLA_CATALOGO.replace('{YO}', yo) : ''}
 ${individual ? REGLA_ESPERANDO.replace(/\{YO\}/g, yo) : REGLA_CLASE}
 Fechas relativas se calculan desde la FECHA DEL MENSAJE, nunca desde hoy. Conserva hora si existe. fecha_limite=null si no se conoce. No inventes contenido de audios, documentos o imágenes no disponibles. Los mensajes solo_contexto ya fueron resumidos: úsalos para entender respuestas nuevas, sin volver a reportar temas antiguos que no cambiaron.
 Devuelve SOLO un array JSON de objetos: {"tema":"asunto concreto","resumen":"hecho o acuerdo breve","tipo":"info","de":"autor","para_mi":false,"estado":"informativo","relevancia":2,"accion":null,"fecha_limite":null,"ids":[1]${individual ? ',"esperando_respuesta":false' : ',"clase":"aviso","rubro":null'}}.
@@ -115,7 +119,8 @@ MENSAJES: ${JSON.stringify(datos)}`;
       let nuevosTemas = null;
       for (let intento = 1; intento <= 2 && !nuevosTemas; intento++) {
         try {
-          nuevosTemas = interpretarRespuesta(await llamar(prompt), evidencia);
+          nuevosTemas = interpretarRespuesta(await llamar(prompt), evidencia)
+            .map((t) => ({ ...t, pid: pids.has(Number(t.pid)) ? Number(t.pid) : null }));
         } catch (err) {
           error = err;
           if (intento === 1) console.warn(`[Análisis] ${nombre}: respuesta inválida (${err.message}), reintento`);
@@ -130,12 +135,15 @@ MENSAJES: ${JSON.stringify(datos)}`;
     // para el detalle completo, sin ensuciar el resumen de WhatsApp.
     const minimo = detalleAlto ? 1 : 2;
     const tocados = temas.filter(t => t.estado !== 'cancelado' && t.ids.some(id => nuevos.has(id)));
-    return { temas: tocados.filter(t => t.relevancia >= minimo), menores: tocados.filter(t => t.relevancia < minimo),
+    // Asuntos que los mensajes nuevos resolvieron o cancelaron: sirven para cerrar
+    // los pendientes guardados.
+    const cerrados = temas.filter(t => ['resuelto', 'cancelado'].includes(t.estado) && t.ids.some(id => nuevos.has(id)));
+    return { temas: tocados.filter(t => t.relevancia >= minimo), menores: tocados.filter(t => t.relevancia < minimo), cerrados,
       idsProcesados: mensajes.filter(m => !m.solo_contexto).map(m => m.id), errores: 0 };
   } catch (err) {
     console.error(`[Análisis] ${nombre}: ${err.message}`);
     // No publicar estado parcial que podría ignorar una resolución posterior.
-    return { temas: [], menores: [], idsProcesados: [], errores: 1 };
+    return { temas: [], menores: [], cerrados: [], idsProcesados: [], errores: 1 };
   }
 }
 

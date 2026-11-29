@@ -46,6 +46,7 @@ h2{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--su
 .lista small{color:var(--sub)}
 .chip{display:inline-block;flex:none;align-self:flex-start;font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:20px;background:var(--azul2);color:var(--azul);white-space:nowrap}
 .chip.verde{background:var(--verde2);color:var(--verde)}
+.chip.rojo{background:var(--rojo2);color:var(--rojo)}
 .aviso{border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:.95rem}
 .aviso.ok{background:var(--verde2);color:var(--verde)}
 .aviso.alerta{background:var(--ambar2);color:var(--ambar)}
@@ -99,7 +100,16 @@ function paginaInicio(e) {
     titulo: 'Inicio',
     cuerpo: `${aviso}
 <h1>Hola${e.nombre ? `, ${escapar(e.nombre)}` : ''} 👋</h1>
-<p class="sub">Tu asistente resume tus chats de WhatsApp dos veces por día.</p>
+<p class="sub">Tu asistente junta lo que tenés que resolver de WhatsApp, Gmail y tu agenda, y te lo manda dos veces por día.</p>
+
+<h2>Tu asistente</h2>
+<div class="card" style="padding:4px 16px">
+  <ul class="lista">
+    <li><a href="/pendientes"><span>📌 Pendientes</span><small>${e.nPendientes == null ? '' : `${escapar(e.nPendientes)} abiertos `}›</small></a></li>
+    <li><a href="/cumples"><span>🎂 Cumpleaños</span><small>${e.nCumplesSinMarcar ? `${escapar(e.nCumplesSinMarcar)} para marcar ` : ''}›</small></a></li>
+    <li><a href="/google"><span>📧 Gmail y Calendar</span><small>${escapar(e.google || 'sin conectar')} ›</small></a></li>
+  </ul>
+</div>
 
 <h2>Estado</h2>
 <div class="card">
@@ -151,6 +161,9 @@ const NOMBRES_TIPO = {
   periodo_24h: ['Últimas 24 h', ''],
   periodo_72h: ['Últimos 3 días', ''],
   periodo_168h: ['Últimos 7 días', ''],
+  pendientes: ['Pendientes', ''],
+  cumples: ['Cumpleaños', ''],
+  consulta: ['Consulta', ''],
 };
 
 function fechaCorta(ts, tz) {
@@ -279,7 +292,108 @@ ${c.esGrupo ? `<div><label>Modo</label>${select('modo', c.chat_nombre, c.modo ||
   });
 }
 
+// ── Asistente: pendientes, cumpleaños, Google ───────────────────────────────
+
+const ICONO_TIPO = { accion: '🔴', pago: '💰', responder: '💬', mail: '📧', recordatorio: '📝', evento: '📅' };
+const ESTADO_CERRADO = { hecho: 'hecho', descartado: 'descartado', vencido: 'vencido', pasado: 'ya pasó' };
+
+function fechaPendiente(f) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/.exec(String(f || ''));
+  if (!m) return '';
+  const d = new Date(`${m[1]}-${m[2]}-${m[3]}T12:00:00Z`);
+  const dia = d.toLocaleDateString('es-AR', { weekday: 'short', timeZone: 'UTC' }).replace(/[.,]/g, '');
+  return `${dia} ${Number(m[3])}/${Number(m[2])}${m[4] ? ` ${m[4]}` : ''}`;
+}
+
+/** Lista de pendientes con botones Listo / Descartar / cambiar fecha, y alta manual. */
+function paginaPendientes({ abiertos = [], cerrados = [], hoy = '', mensaje = '' } = {}) {
+  const vencido = (p) => p.fecha_limite && String(p.fecha_limite).slice(0, 10) < hoy;
+  const fila = (p) => `<div class="chat"><div class="chat-nombre"><span>${ICONO_TIPO[p.tipo] || '•'} ${escapar(p.titulo)}</span><span class="chip${vencido(p) ? ' rojo' : ''}">#${escapar(p.id)}</span></div>
+<p class="sub" style="font-size:.85rem;margin:0 0 8px">${escapar(p.origen || '')}${p.fecha_limite ? ` · ${escapar(fechaPendiente(p.fecha_limite))}` : ''}</p>
+<form method="POST" action="/pendientes" class="selects" style="grid-template-columns:1fr 1fr 1.3fr">
+<input type="hidden" name="id" value="${escapar(p.id)}">
+<button class="btn primario" name="accion" value="hecho" style="padding:8px">✓ Listo</button>
+<button class="btn" name="accion" value="descartado" style="padding:8px">Descartar</button>
+<div style="display:flex;gap:4px"><input type="date" name="fecha" value="${escapar(String(p.fecha_limite || '').slice(0, 10))}" style="padding:6px;min-width:0"><button class="btn" name="accion" value="posponer" style="padding:6px;width:auto">↻</button></div>
+</form></div>`;
+  const resolver = abiertos.filter((p) => p.tipo !== 'evento');
+  const eventos = abiertos.filter((p) => p.tipo === 'evento');
+  const bloque = (lista, vacio) => (lista.length ? lista.map(fila).join('') : `<p class="sub">${vacio}</p>`);
+  const hechos = cerrados.length
+    ? `<h2>Cerrados últimamente</h2><div class="card" style="padding:4px 16px"><ul class="lista">${cerrados.map((p) => `<li><form method="POST" action="/pendientes" style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0"><span><s>${escapar(p.titulo)}</s><br><small>${escapar(ESTADO_CERRADO[p.estado] || p.estado)}</small></span><input type="hidden" name="id" value="${escapar(p.id)}"><button class="btn" name="accion" value="reabrir" style="width:auto;padding:6px 10px;font-size:.8rem">Reabrir</button></form></li>`).join('')}</ul></div>`
+    : '';
+  return layout({
+    titulo: 'Pendientes',
+    volver: '/',
+    cuerpo: `${mensaje ? `<div class="aviso ok">${escapar(mensaje)}</div>` : ''}<h1>📌 Pendientes</h1>
+<p class="sub">Lo mismo que podés hacer desde WhatsApp con «listo 3» o «posponer 3 viernes».</p>
+<h2>Para resolver (${resolver.length})</h2><div class="card">${bloque(resolver, '✅ Nada pendiente.')}</div>
+${eventos.length ? `<h2>Agenda guardada (${eventos.length})</h2><div class="card">${bloque(eventos, '')}</div>` : ''}
+<h2>Agregar</h2>
+<div class="card"><form method="POST" action="/pendientes"><input type="hidden" name="accion" value="crear">
+<label for="titulo">¿Qué hay que hacer?</label><input type="text" id="titulo" name="titulo" required placeholder="Ej: Llamar al plomero">
+<label for="fecha_nueva" style="margin-top:12px">Para cuándo (opcional)</label><input type="date" id="fecha_nueva" name="fecha" style="width:100%;padding:10px 12px;border:1px solid var(--borde);border-radius:10px;background:var(--bg);color:var(--txt)">
+<button class="btn primario" type="submit" style="margin-top:14px">➕ Agregar</button></form></div>
+${hechos}`,
+  });
+}
+
+/**
+ * Cumpleaños para marcar: sin marcar (los que están en tus chats primero), los
+ * que te importan y los que no. Cada uno con ⭐ / ✖ y selección múltiple.
+ * cumples = [{ id, nombre, dia, mes, anio, fuente, nota, interesa, sugerido, prox: { iso, dias } }]
+ */
+function paginaCumples({ cumples = [], mensaje = '' } = {}) {
+  const fuente = { google: 'Google', wa: 'WhatsApp', manual: 'manual' };
+  const fila = (c) => `<li style="display:flex;align-items:center;gap:10px;padding:10px 0" data-n="${escapar(String(c.nombre).toLowerCase())}">
+<input type="checkbox" name="ids" value="${escapar(c.id)}" form="masivo" style="width:20px;height:20px;flex:none">
+<span style="flex:1;min-width:0"><b>${escapar(c.nombre)}</b>${Number(c.sugerido) ? ' ⭐' : ''}<br><small>${escapar(`${c.dia}/${c.mes}`)} · faltan ${escapar(c.prox?.dias ?? '?')} días · ${escapar(fuente[c.fuente] || c.fuente || '')}${c.nota ? ` · ${escapar(c.nota)}` : ''}</small></span>
+<form method="POST" action="/cumples" style="display:flex;gap:6px;flex:none"><input type="hidden" name="ids" value="${escapar(c.id)}">
+<button class="btn" name="accion" value="si" title="Me importa" style="width:auto;padding:6px 10px${Number(c.interesa) === 1 ? ';border-color:var(--verde);color:var(--verde)' : ''}">⭐</button>
+<button class="btn" name="accion" value="no" title="No me importa" style="width:auto;padding:6px 10px${c.interesa != null && Number(c.interesa) === 0 ? ';border-color:var(--rojo);color:var(--rojo)' : ''}">✖</button></form></li>`;
+  const sinMarcar = cumples.filter((c) => c.interesa == null).sort((a, b) => (Number(b.sugerido) || 0) - (Number(a.sugerido) || 0) || (a.prox?.dias ?? 999) - (b.prox?.dias ?? 999));
+  const importan = cumples.filter((c) => Number(c.interesa) === 1).sort((a, b) => (a.prox?.dias ?? 999) - (b.prox?.dias ?? 999));
+  const noImportan = cumples.filter((c) => c.interesa != null && Number(c.interesa) === 0).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+  const lista = (l, vacio) => (l.length ? `<ul class="lista">${l.map(fila).join('')}</ul>` : `<p class="sub">${vacio}</p>`);
+  return layout({
+    titulo: 'Cumpleaños',
+    volver: '/',
+    cuerpo: `${mensaje ? `<div class="aviso ok">${escapar(mensaje)}</div>` : ''}<h1>🎂 Cumpleaños</h1>
+<p class="sub">⭐ = te aviso. ✖ = no lo muestro nunca. Los ⭐ al lado del nombre aparecen en tus chats de WhatsApp. Desde WhatsApp: «cumple sí 12» / «cumple no 12».</p>
+<input type="text" placeholder="🔍 Buscar por nombre" oninput="var q=this.value.toLowerCase();document.querySelectorAll('[data-n]').forEach(function(li){li.style.display=li.dataset.n.indexOf(q)>=0?'':'none'})" style="margin-top:14px">
+<form method="POST" action="/cumples" id="masivo" class="fila" style="grid-template-columns:1fr 1fr;margin-top:10px">
+<button class="btn" name="accion" value="si">⭐ Marcar elegidos</button><button class="btn" name="accion" value="no">✖ Ocultar elegidos</button></form>
+<h2>Sin marcar (${sinMarcar.length})</h2><div class="card" style="padding:4px 16px">${lista(sinMarcar, 'Nada para marcar.')}</div>
+<h2>Te importan (${importan.length})</h2><div class="card" style="padding:4px 16px">${lista(importan, 'Todavía ninguno.')}</div>
+<details style="margin-top:20px"><summary class="sub" style="cursor:pointer">No te importan (${noImportan.length})</summary><div class="card" style="padding:4px 16px;margin-top:8px">${lista(noImportan, 'Ninguno.')}</div></details>
+<h2>Agregar uno</h2>
+<div class="card"><form method="POST" action="/cumples"><input type="hidden" name="accion" value="agregar">
+<label for="nombre">Nombre</label><input type="text" id="nombre" name="nombre" required>
+<div class="selects" style="grid-template-columns:1fr 1fr 1fr;margin-top:12px"><div><label>Día</label><input type="text" name="dia" inputmode="numeric" required></div><div><label>Mes</label><input type="text" name="mes" inputmode="numeric" required></div><div><label>Año (opc.)</label><input type="text" name="anio" inputmode="numeric"></div></div>
+<button class="btn primario" type="submit" style="margin-top:14px">➕ Agregar</button></form></div>`,
+  });
+}
+
+/** Instrucciones para conectar Gmail, Calendar y Contactos con Apps Script. */
+function paginaGoogle({ script = '', ultima = null, resumen = '' } = {}) {
+  return layout({
+    titulo: 'Gmail y Calendar',
+    volver: '/',
+    cuerpo: `<h1>📧 Gmail, Calendar y cumpleaños</h1>
+<div class="aviso ${ultima ? 'ok' : 'alerta'}">${ultima ? `Conectado · último envío ${escapar(ultima)}${resumen ? ` · ${escapar(resumen)}` : ''}` : 'Todavía no recibí nada de Google.'}</div>
+<div class="card"><p class="sub" style="margin-top:0">Un script gratis en <b>tu</b> cuenta de Google le manda al bot, cada 30 minutos, los mails de los últimos 2 días (sin Promociones ni Social), tu agenda de 14 días y los cumpleaños de Contactos. El bot nunca entra a tu cuenta.</p>
+<ol class="sub"><li>Abrí <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com → Nuevo proyecto</a> y borrá lo que trae.</li>
+<li>Copiá el script de abajo (ya tiene tu dirección y tu clave) y pegalo.</li>
+<li>A la izquierda: <b>Servicios (+)</b> → <b>People API</b> → Agregar.</li>
+<li>Arriba elegí la función <b>instalar</b> → <b>Ejecutar</b> y aceptá los permisos ("Configuración avanzada" → "Ir a BotWP": avisa "no verificada" porque la app es tuya).</li></ol>
+<p class="ayuda">⚠️ El script tiene la clave del panel: no lo compartas.</p>
+<button class="btn primario" type="button" onclick="navigator.clipboard.writeText(document.getElementById('gs').value).then(function(){this.textContent='✓ Copiado'}.bind(this))">📋 Copiar script</button>
+<textarea id="gs" readonly style="min-height:220px;margin-top:10px;font:12px/1.4 ui-monospace,Menlo,monospace">${escapar(script)}</textarea></div>`,
+  });
+}
+
 module.exports = {
+  paginaPendientes, paginaCumples, paginaGoogle,
   escapar, layout, paginaInicio, paginaAccion, paginaReportes, paginaReporte, paginaNoEncontrado,
   paginaAcceso, paginaQR, paginaEstado, paginaSesion, paginaConfigurar,
 };

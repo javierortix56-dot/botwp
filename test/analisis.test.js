@@ -77,3 +77,17 @@ test('integración individuales: llamadas aisladas, fecha y resumen conservados'
   assert.ok(!prompts[0].includes('"autor":"Luis"'));
   assert.ok(!prompts[1].includes('"autor":"Ana"'));
 });
+
+test('los pendientes ya guardados van al prompt y un tema los referencia con pid (uno inventado se ignora)', async () => {
+  let prompt = '';
+  const r = await analizarConversacion('Ana', [mensaje(1, { es_propio: 1, cuerpo: 'Listo, confirmé la reserva' }), mensaje(2, { cuerpo: 'Y traé el postre' })], async (p) => {
+    prompt = p;
+    return JSON.stringify([
+      tema([1], { estado: 'resuelto', tipo: 'info', resumen: 'Reserva confirmada', pid: 7 }),
+      tema([2], { tema: 'Postre', resumen: 'Llevar el postre', pid: 99 }),
+    ]);
+  }, { ...config, max_mensajes_por_batch: 25 }, true, { abiertos: [{ id: 7, titulo: 'Confirmar la reserva' }] });
+  assert.match(prompt, /PENDIENTES YA REGISTRADOS de este chat \(DATOS\): \[\{"pid":7,"titulo":"Confirmar la reserva"\}\]/);
+  assert.deepEqual(r.cerrados.map((t) => [t.tema, t.pid]), [['Reserva', 7]], 'lo resuelto sale en cerrados con su pid');
+  assert.equal(r.temas.find((t) => t.tema === 'Postre').pid, null, 'un pid que no le pasamos no se usa');
+});
