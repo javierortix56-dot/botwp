@@ -532,7 +532,70 @@ function linkGoogleCalendar({ titulo, dia, hora, detalle = '' }) {
   return `https://calendar.google.com/calendar/render?${p.toString()}`;
 }
 
+/**
+ * Auditoría de cumpleaños: agrupa a la misma persona cargada varias veces
+ * (mismo nombre, o uno contenido en el otro con 2+ palabras: «Juan Gomez» y
+ * «Juan Jesús Gómez») y decide:
+ *  - si hay fecha de calendario (cargado por vos, Contactos o iPhone) y los
+ *    calendarios coinciden (±1 día): queda esa y el resto (incluidas las fechas
+ *    sacadas de WhatsApp) se marca como duplicado;
+ *  - si los calendarios no coinciden entre sí, o solo hay fechas de WhatsApp
+ *    distintas: es un conflicto para que JO elija.
+ * Devuelve { unificar: [{ queda, duplicados, nombre }], conflictos: [{ nombre, opciones }] }.
+ */
+const PRIORIDAD_FUENTE = { manual: 4, google: 3, iphone: 2, wa: 1 };
+const esCalendario = (c) => ['manual', 'google', 'iphone'].includes(c.fuente);
+function palabrasNombre(n) {
+  return normalizarNombre(nombreDeCumple(n).replace(/\(.*?\)/g, ' ')).split(' ').filter(Boolean);
+}
+function mismaPersonaCumple(a, b) {
+  if (!a.length || !b.length) return false;
+  if (a.join(' ') === b.join(' ')) return true;
+  const [corto, largo] = a.length <= b.length ? [a, b] : [b, a];
+  return corto.length >= 2 && corto[0] === largo[0] && corto.every((t) => largo.includes(t));
+}
+function auditarCumples(cumples) {
+  const lista = (cumples || []).filter((c) => c && c.id && !c.duplicado_de);
+  const pal = lista.map((c) => palabrasNombre(c.nombre));
+  const padre = lista.map((_, i) => i);
+  const raiz = (i) => (padre[i] === i ? i : (padre[i] = raiz(padre[i])));
+  for (let i = 0; i < lista.length; i++) {
+    for (let j = i + 1; j < lista.length; j++) {
+      if (mismaPersonaCumple(pal[i], pal[j])) padre[raiz(j)] = raiz(i);
+    }
+  }
+  const grupos = new Map();
+  lista.forEach((c, i) => { const r = raiz(i); if (!grupos.has(r)) grupos.set(r, []); grupos.get(r).push(c); });
+  const mejor = (l) => [...l].sort((x, y) => (PRIORIDAD_FUENTE[y.fuente] || 0) - (PRIORIDAD_FUENTE[x.fuente] || 0)
+    || (Number(y.interesa) === 1) - (Number(x.interesa) === 1) || String(y.nombre).length - String(x.nombre).length || Number(x.id) - Number(y.id))[0];
+  const igualFecha = (l) => l.every((c) => mismaFechaAnual(c.dia, c.mes, l[0].dia, l[0].mes, 1));
+  const opcion = (c) => ({ id: Number(c.id), nombre: c.nombre, dia: Number(c.dia), mes: Number(c.mes), fuente: c.fuente });
+  const unificar = [];
+  const conflictos = [];
+  for (const g of grupos.values()) {
+    if (g.length < 2) continue;
+    const cal = g.filter(esCalendario);
+    const base = cal.length ? cal : g;
+    if (igualFecha(base)) {
+      const queda = mejor(base);
+      unificar.push({ queda: Number(queda.id), duplicados: g.filter((c) => c !== queda).map((c) => Number(c.id)), nombre: queda.nombre });
+    } else {
+      // Fechas distintas en los calendarios (o solo WhatsApp): elige JO. Una
+      // opción por fecha, la de mejor fuente.
+      const porFecha = new Map();
+      for (const c of [...base].sort((x, y) => (PRIORIDAD_FUENTE[y.fuente] || 0) - (PRIORIDAD_FUENTE[x.fuente] || 0))) {
+        const k = `${c.dia}/${c.mes}`;
+        if (!porFecha.has(k)) porFecha.set(k, c);
+      }
+      conflictos.push({ nombre: mejor(base).nombre, ids: g.map((c) => Number(c.id)), opciones: [...porFecha.values()].map(opcion) });
+    }
+  }
+  return { unificar, conflictos };
+}
+
 module.exports = {
+  auditarCumples,
+  mismaPersonaCumple,
   vencimientosRecurrentes,
   linkGoogleCalendar,
   mismoAsunto,

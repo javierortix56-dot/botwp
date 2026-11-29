@@ -185,3 +185,25 @@ test('linkGoogleCalendar', () => {
   assert.match(a.linkGoogleCalendar({ titulo: 'Acto', dia: '2026-12-31', hora: '' }), /dates=20261231%2F20270101/);
   assert.equal(a.linkGoogleCalendar({ titulo: 'x', dia: 'mañana' }), null);
 });
+
+test('auditarCumples: misma persona en varias fechas, manda el calendario', () => {
+  const c = (id, nombre, dia, mes, fuente, extra = {}) => ({ id, nombre, dia, mes, fuente, ...extra });
+  const r = a.auditarCumples([
+    c(1, 'Juan Jesús Gómez', 12, 3, 'google'),
+    c(2, 'Juan Gomez', 20, 7, 'wa', { interesa: 1 }),
+    c(3, 'Cumpleaños de Juan Jesús Gomez', 12, 3, 'iphone'),
+    c(4, 'Jesús', 2, 5, 'wa'),
+    c(5, 'Jesús Villa', 9, 9, 'google'),
+    c(6, 'Ana Pérez', 1, 1, 'google'),
+    c(7, 'Ana Pérez', 5, 6, 'iphone'),
+    c(8, 'Didi', 3, 12, 'wa'),
+    c(9, 'Didi', 4, 12, 'wa'),
+  ]);
+  const juan = r.unificar.find((u) => u.queda === 1);
+  assert.ok(juan, 'queda el de Contactos');
+  assert.deepEqual(juan.duplicados.sort(), [2, 3], 'el de WhatsApp con otra fecha y el del iPhone igual se unifican');
+  assert.ok(!r.unificar.some((u) => [u.queda, ...u.duplicados].includes(4)), '«Jesús» solo no se mezcla con Jesús Villa');
+  assert.deepEqual(r.conflictos.map((x) => x.nombre), ['Ana Pérez'], 'dos calendarios con fechas distintas: elige JO');
+  assert.equal(r.conflictos[0].opciones.length, 2);
+  assert.ok(r.unificar.some((u) => u.queda === 8 && u.duplicados[0] === 9), 'misma fecha ±1 de WhatsApp: se unifican');
+});
