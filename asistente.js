@@ -483,7 +483,58 @@ function textoSaludo(nombre) {
   return `¡Feliz cumple${pila ? `, ${pila}` : ''}! 🎂 Que pases un día hermoso. Un abrazo grande.`;
 }
 
+/**
+ * Pagos que llegan todos los meses (Edenor, Visa, el club): con al menos dos
+ * meses distintos de historia, si este mes todavía no llegó y se acerca el día
+ * habitual, se avisa «suele vencer». pendientes: filas con tipo, origen,
+ * fecha_limite (abiertos y cerrados).
+ */
+function vencimientosRecurrentes(pendientes, hoy = hoyISO(), { antes = 5, despues = 2 } = {}) {
+  const grupos = new Map();
+  for (const p of pendientes || []) {
+    if (p.tipo !== 'pago' || !p.fecha_limite) continue;
+    const nombre = String(p.origen || '').replace(/^\W+/u, '').trim();
+    const k = normalizarNombre(nombre);
+    if (!k) continue;
+    if (!grupos.has(k)) grupos.set(k, { nombre, fechas: [] });
+    grupos.get(k).fechas.push(String(p.fecha_limite).slice(0, 10));
+  }
+  const mesActual = hoy.slice(0, 7);
+  const hoyDia = Number(hoy.slice(8, 10));
+  const res = [];
+  for (const g of grupos.values()) {
+    const meses = new Set(g.fechas.map((f) => f.slice(0, 7)));
+    if (meses.size < 2 || meses.has(mesActual)) continue;
+    const dias = g.fechas.map((f) => Number(f.slice(8, 10))).sort((x, y) => x - y);
+    const dia = dias[Math.floor(dias.length / 2)];
+    const diff = dia - hoyDia;
+    if (diff > antes || diff < -despues) continue;
+    res.push({ nombre: g.nombre, dia, cuando: diff === 0 ? 'hoy' : diff === 1 ? 'mañana' : diff > 0 ? `en ${diff} días` : `hace ${-diff} días` });
+  }
+  return res.sort((x, y) => x.dia - y.dia);
+}
+
+/** Link para agregar un evento a Google Calendar (sin credenciales: lo guarda JO). */
+function linkGoogleCalendar({ titulo, dia, hora, detalle = '' }) {
+  if (!titulo || !/^\d{4}-\d{2}-\d{2}$/.test(dia || '')) return null;
+  const d = dia.replace(/-/g, '');
+  let fechas;
+  if (hora && /^\d{2}:\d{2}$/.test(hora) && hora !== '00:00') {
+    const [h, m] = hora.split(':').map(Number);
+    const fin = new Date(Date.UTC(2000, 0, 1, h + 2, m));
+    const finDia = h + 2 >= 24 ? sumarDias(dia, 1).replace(/-/g, '') : d;
+    fechas = `${d}T${hora.replace(':', '')}00/${finDia}T${String(fin.getUTCHours()).padStart(2, '0')}${String(fin.getUTCMinutes()).padStart(2, '0')}00`;
+  } else {
+    fechas = `${d}/${sumarDias(dia, 1).replace(/-/g, '')}`;
+  }
+  const p = new URLSearchParams({ action: 'TEMPLATE', text: titulo, dates: fechas, ctz: 'America/Argentina/Buenos_Aires' });
+  if (detalle) p.set('details', detalle.slice(0, 500));
+  return `https://calendar.google.com/calendar/render?${p.toString()}`;
+}
+
 module.exports = {
+  vencimientosRecurrentes,
+  linkGoogleCalendar,
   mismoAsunto,
   textoSaludo,
   TZ, SEPARADOR, hoyISO, sinAcentos, normalizarNombre, recortar, claveTema, sumarDias, diasEntre,

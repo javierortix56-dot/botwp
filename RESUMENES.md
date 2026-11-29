@@ -36,6 +36,9 @@ Rápidos, sin IA: `ayuda`, `pendientes`, `cumples`, `semana`, `resumen`, `listo 
 - **Al día entre resúmenes**: los chats se leen cada 2 h (9:45–23:45) sin notificar; Hoy muestra «Al día: leí tus chats hace X» o «N mensajes nuevos sin leer» con un botón «Leer ahora». «Nada para resolver» significa que leyó todo y no encontró nada, no que falte sincronizar.
 - **De dónde sale**: al tocar un pendiente o un evento se ve la cita textual del mensaje (quién y cuándo). Las fechas relativas («mañana», «el viernes») se calculan desde la fecha de ese mensaje.
 - Los eventos de la agenda tienen su círculo para sacarlos sin abrirlos (con Deshacer).
+- **Planes**: lo que se detecta en un chat entra como «¿va?» (Hoy → «Planes que vi en tus chats»): ✓ lo confirma, ✕ lo descarta; desde el evento, «Agregar a Google Calendar». 2 h antes de un plan con hora llega una push con lo que se habló.
+- **Hoy** suma «Suele vencer» (pagos que llegan todos los meses y este todavía no; necesita 2 meses de historia) y «Hace rato que no hablás con» (chats con 5+ mensajes tuyos en 120 días y nada en 3 semanas).
+- **Cumpleaños**: tocá uno para anotar ideas de regalo (salen en la push del día). Búsqueda (lupa) en pendientes, agenda, cumpleaños, temas, mails y mensajes.
 - Pestaña **Chats** (`/api/chats`): un resumen vivo por grupo y por persona (tabla `resumenes_chat`, hasta 30 temas, se va acumulando en cada análisis) y los mails resumidos con etiqueta Acción/Vence/Evento/Info.
 - Selección múltiple en Pendientes (Hecho/Descartar, `POST /api/pendientes {ids, accion}`) y en Cumples (Avisar/Ocultar).
 - El último resumen guarda titular, grupos e intereses en el ajuste `ultimo_brief`, que la app muestra; lo demás lo lee en vivo de la base.

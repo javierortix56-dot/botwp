@@ -559,6 +559,45 @@ test('Citas, lectura a pedido y deshacer en la agenda', async () => {
   assert.ok(JSON.parse((await llamar('/api/hoy')).body).agenda.some((e) => e.clave === ev.clave), 'deshacer lo vuelve a mostrar');
 });
 
+test('Nombres de tu agenda: arreglan el chat que quedó con tu nombre y no se pisan con el del perfil', async () => {
+  await db.guardarContacto('didi@s.whatsapp.net', 'Didi ✨', 'Diandra López');
+  await db.guardarContacto('didi@s.whatsapp.net', 'Didi 🌸', null);
+  assert.equal((await db.obtenerContactos()).get('didi@s.whatsapp.net'), 'Diandra López', 'el nombre de la agenda gana y no se pisa');
+  // Le escribiste vos primero: el chat había quedado con tu nombre.
+  await msg('didi@s.whatsapp.net', 'JO', 'JO', '¡Feliz día Didi!! 🥳 Que lo pases lindo', 5000, true);
+  const n = await db.repararNombresChats('JO');
+  assert.ok(n >= 1);
+  const encontrados = await db.obtenerMensajesCumple(0, 500);
+  const saludo = encontrados.find((m) => /Feliz día Didi/.test(m.cuerpo));
+  assert.ok(saludo, '«feliz día» y 🥳 también cuentan como saludo de cumpleaños');
+  assert.equal(saludo.chat_nombre, 'Diandra López', 'el chat queda con el nombre de tu agenda');
+  assert.ok(db.REGEX_CUMPLE.test('Felicidades!! que la pases genial') && !db.REGEX_CUMPLE.test('Nos vemos el viernes'));
+});
+
+test('Confirmar planes, ideas de regalo y búsqueda en todo', async () => {
+  const dia = sumar(2);
+  const ev = await db.guardarPendiente({ clave: 'wa:asado', tipo: 'evento', titulo: 'Asado en lo de Ana', origen: 'Ana', fuente: 'wa', fecha_limite: `${dia} 13:00`, cita: JSON.stringify([{ de: 'Ana', ts: ahora() - 600, texto: 'El domingo asado en casa, ¿venís?' }]) });
+  let hoyD = JSON.parse((await llamar('/api/hoy')).body);
+  const plan = hoyD.porConfirmar.find((e) => e.pid === ev.id);
+  assert.ok(plan, 'el plan del chat aparece para confirmar');
+  assert.match(plan.gcal, /^https:\/\/calendar\.google\.com\/calendar\/render\?action=TEMPLATE&text=Asado/, 'con link para Google Calendar');
+  assert.match(plan.gcal, new RegExp(`dates=${dia.replace(/-/g, '')}T130000%2F${dia.replace(/-/g, '')}T150000`));
+  assert.equal(JSON.parse((await llamar('/api/pendientes', 'POST', JSON.stringify({ accion: 'confirmar', id: ev.id }))).body).ok, true);
+  hoyD = JSON.parse((await llamar('/api/hoy')).body);
+  assert.ok(!hoyD.porConfirmar.some((e) => e.pid === ev.id), 'confirmado: ya no pregunta');
+  assert.ok(Array.isArray(hoyD.enfriando) && Array.isArray(hoyD.recurrentes));
+
+  const mama = (await db.obtenerCumples()).find((c) => c.nombre === 'Mamá');
+  assert.equal(JSON.parse((await llamar('/api/cumples', 'POST', JSON.stringify({ accion: 'ideas', id: mama.id, texto: 'Libro de cocina italiana' }))).body).ok, true);
+  assert.equal(JSON.parse((await llamar('/api/cumples')).body).cumples.find((c) => c.id === Number(mama.id)).ideas, 'Libro de cocina italiana');
+
+  const b = JSON.parse((await llamar('/api/buscar?q=asado')).body);
+  assert.ok(b.agenda.some((e) => /Asado/.test(e.titulo)), 'encuentra el plan');
+  const b2 = JSON.parse((await llamar('/api/buscar?q=Diandra')).body);
+  assert.ok(b2.mensajes.some((m) => /Feliz día Didi/.test(m.texto)), 'encuentra el mensaje por el nombre del chat');
+  assert.equal(JSON.parse((await llamar('/api/buscar?q=a')).body).total, 0, 'una letra no busca');
+});
+
 test('/reporte muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {
   const detalle = (await db.obtenerReportes(30)).find((r) => r.tipo === 'detalle');
   const ok = await llamar(`/reporte?id=${detalle.id}`);

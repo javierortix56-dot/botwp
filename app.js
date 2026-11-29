@@ -325,6 +325,17 @@ button,a,.fila,.ev,.tema{touch-action:manipulation}
 .fab-tip::after{content:"";position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:var(--fg)}
 @keyframes tip{50%{transform:translate(-50%,-3px)}}
 
+/* Confirmar planes, regalo, búsqueda */
+.fila.conf .check.si{color:var(--ok);border-color:var(--ok)}.fila.conf .check.no{color:var(--bad)}
+.fila.conf{gap:8px}
+.regalo{font-size:13px}
+[data-cumple-abrir]{cursor:pointer}
+.lista-busq{margin:8px 0 14px;padding:4px 12px}
+.lista-busq .ev{padding:8px 0}
+.lista-busq .ev .hora{width:62px;font-size:12px}
+#resbusq{margin-top:10px}
+textarea.campo{resize:vertical;font:inherit}
+
 .toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);transform:translate(-50%,16px);opacity:0;z-index:70;border-radius:14px;padding:10px 14px;display:flex;gap:14px;align-items:center;font-size:13.5px;font-weight:550;transition:all .25s;pointer-events:none;background:#1f2328;color:#f3f1ec;box-shadow:var(--shadow-lift);max-width:92vw}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 body.con-sel .toast{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 136px)}
@@ -512,7 +523,7 @@ function cliente(ICONOS) {
     for (const e of agenda) {
       if (e.dia !== dia) { dia = e.dia; html += `<div class="dia">${esc(e.nivel === 'hoy' ? 'Hoy' : e.nivel === 'manana' ? 'Mañana' : e.diaTexto)}</div>`; }
       if (e.clave) estado.ev[e.clave] = e;
-      html += `<div class="ev" data-ev="${esc(e.clave || '')}" data-evt="${esc(e.titulo)}" data-evc="${esc(e.cuando || '')}" data-evo="${esc(e.origen || '')}"><div class="hora">${esc(e.hora || 'Todo')}</div><div class="linea"></div><div class="cuerpo"><div class="tit">${esc(e.titulo)}</div>${e.origen ? `<div class="sub">${esc(e.origen)}${e.cita && e.cita.length ? ' · 💬' : ''}</div>` : ''}</div>${e.clave ? `<button class="check evok" data-evok="${esc(e.clave)}" aria-label="Ya está, sacarlo">${ic('check')}</button>` : ''}</div>`;
+      html += `<div class="ev" data-ev="${esc(e.clave || '')}" data-evt="${esc(e.titulo)}" data-evc="${esc(e.cuando || '')}" data-evo="${esc(e.origen || '')}"><div class="hora">${esc(e.hora || 'Todo')}</div><div class="linea"></div><div class="cuerpo"><div class="tit">${esc(e.titulo)}${e.pid && e.confirmado == null && e.fuente === 'wa' ? ' <span class="tag manana">¿va?</span>' : ''}</div>${e.origen ? `<div class="sub">${esc(e.origen)}${e.cita && e.cita.length ? ' · 💬' : ''}</div>` : ''}</div>${e.clave ? `<button class="check evok" data-evok="${esc(e.clave)}" aria-label="Ya está, sacarlo">${ic('check')}</button>` : ''}</div>`;
     }
     return html;
   }
@@ -524,7 +535,7 @@ function cliente(ICONOS) {
     const saludar = c.wa ? `<a class="wa" href="${esc(c.wa)}" target="_blank" rel="noopener">${ic('responder')} Saludar</a>` : '';
     return `<div class="cumple-card ${hoy ? 'hoy' : 'glass'}" data-c="${c.id}">
       <div class="emoji">${hoy ? '🎉' : '🎂'}</div>
-      <div class="nom">${esc(c.nombre)}</div>
+      <div class="nom" data-cumple-abrir="${c.id}">${esc(c.nombre)}</div>
       <div class="cuando">${esc(hoy ? 'hoy' : c.cuando)}${c.edad ? ` · cumple ${c.edad}` : ''}</div>
       ${fuente ? `<div class="fuente">${esc(fuente)}</div>` : ''}
       <div class="acc">${botones ? `<button class="si" data-marca="si">${ic('estrella')} Avisar</button><button class="no" data-marca="no">${ic('x')} Ocultar</button>` : ''}${saludar || (botones ? '' : `<span class="aviso-ok">${ic('estrella')} Te aviso ese día</span>`)}</div>
@@ -539,7 +550,7 @@ function cliente(ICONOS) {
       return `<div class="fila${on ? ' elegida' : ''}" data-selc="${c.id}">${selbox(on)}${tile}<div class="cuerpo"><div class="tit">${esc(c.nombre)}</div><div class="sub">${esc(sub)}</div></div></div>`;
     }
     return `<div class="fila cfila${c.interesa === 0 ? ' apagada' : ''}" data-c="${c.id}" style="cursor:default">${tile}
-      <div class="cuerpo"><div class="tit">${esc(c.nombre)}</div><div class="sub">${esc(sub)}</div></div>
+      <div class="cuerpo" data-cumple-abrir="${c.id}"><div class="tit">${esc(c.nombre)}${c.ideas ? ' <span class="regalo">🎁</span>' : ''}</div><div class="sub">${esc(sub)}</div></div>
       <button class="check marca${c.interesa === 1 ? ' on-si' : ''}" data-marca="si" aria-label="Me importa">${ic('estrella')}</button>
       <button class="check marca${c.interesa === 0 ? ' on-no' : ''}" data-marca="no" aria-label="No me importa">${ic('x')}</button>
     </div>`;
@@ -673,6 +684,8 @@ function cliente(ICONOS) {
 
       ${lecturaHTML(d.lectura)}
       ${cumpleHoy ? seccionCumples : ''}
+      ${(d.porConfirmar || []).length ? `<div class="seccion"><span class="eyebrow">Planes que vi en tus chats</span><span class="pista">¿Van?</span></div>
+      <div class="tarjeta glass">${d.porConfirmar.map((e) => { if (e.clave) estado.ev[e.clave] = e; return `<div class="fila conf" data-ev="${esc(e.clave)}" data-evt="${esc(e.titulo)}" data-evc="${esc(e.cuando || '')}" data-evo="${esc(e.origen || '')}"><div class="cuerpo"><div class="tit">${esc(e.titulo)}</div><div class="sub">${esc(e.cuando || e.diaTexto)} · ${esc(e.origen || '')}</div></div><button class="check no" data-noconf="${e.pid}" aria-label="No es para mí">${ic('x')}</button><button class="check si" data-confirmar="${e.pid}" aria-label="Sí, va">${ic('check')}</button></div>`; }).join('')}</div>` : ''}
       <div class="seccion"><span class="eyebrow">Lo más urgente</span><a href="#pendientes">Ver todo</a></div>
       <div class="tarjeta glass">${listaP(d.pendientes.slice(0, 6), 'Nada pendiente. Disfrutá el día.')}</div>
 
@@ -681,6 +694,10 @@ function cliente(ICONOS) {
 
       ${cumpleHoy ? '' : seccionCumples}
 
+      ${(d.recurrentes || []).length ? `<div class="seccion"><span class="eyebrow">Suele vencer</span></div>
+      <div class="tarjeta glass">${d.recurrentes.map((r) => `<div class="fila" style="cursor:default"><span class="ico t-pago">${ic('pago')}</span><div class="cuerpo"><div class="tit">${esc(r.nombre)}</div><div class="sub">Suele vencer el ${r.dia} (${esc(r.cuando)}) y este mes todavía no llegó</div></div><button class="mini" data-anotar="${esc(`Pagar ${r.nombre} el ${r.dia}`)}">${ic('mas')} Anotar</button></div>`).join('')}</div>` : ''}
+      ${(d.enfriando || []).length ? `<div class="seccion"><span class="eyebrow">Hace rato que no hablás con</span></div>
+      <div class="tarjeta glass">${d.enfriando.filter((f) => !leerLocal('frio:' + f.id)).map((f) => `<div class="fila" style="cursor:default"><span class="ico t-responder">${ic('responder')}</span><div class="cuerpo"><div class="tit">${esc(f.nombre)}</div><div class="sub">Último mensaje ${esc(f.hace)}</div></div>${f.wa ? `<a class="mini" href="${esc(f.wa)}" target="_blank" rel="noopener">Escribir</a>` : ''}<button class="check" data-frio="${esc(f.id)}" aria-label="No mostrar">${ic('x')}</button></div>`).join('') || '<div class="vacio">Listo por ahora.</div>'}</div>` : ''}
       <div class="seccion"><span class="eyebrow">De qué se habló</span><a href="#chats">Ver chats y mails</a></div>
       ${d.grupos ? `<div class="tarjeta glass html">${d.grupos.replace(/\n/g, '<br>')}</div>` : '<div class="tarjeta glass"><div class="vacio">El resumen de tus grupos aparece después del próximo resumen automático. Mientras, mirá la pestaña Chats.</div></div>'}
       ${d.intereses ? `<div class="seccion"><span class="eyebrow">Tus intereses</span></div><div class="tarjeta glass html">${d.intereses.replace(/\n/g, '<br>')}</div>` : ''}
@@ -754,6 +771,7 @@ function cliente(ICONOS) {
         <div class="pie"><span>${estado.cMes ? `${MESES[estado.cMes - 1]} · tocá de nuevo para ver todo` : 'Tocá un mes para filtrar'}</span><span>${pct}% revisado</span></div>
       </section>`;
       const sug = todos.filter((c) => c.interesa === null && c.sugerido).length;
+      const ocultosEnChats = todos.filter((c) => c.interesa === 0 && c.sugerido).length;
       const sobran = todos.filter((c) => c.interesa === null && !c.sugerido).length;
       const cta = n('sin') ? `<div class="revisar-cta glass" data-revisar><div class="pila"><i></i><i></i><i>🎂</i></div><div class="txt"><b>Revisar de a uno</b><small>${sug ? `Primero los ${sug} que están en tus chats. ` : ''}Deslizá → avisar, ← ocultar. ${n('sin')} en la pila.</small></div><span class="ir">Empezar</span></div>` : '';
       const limpiar = n('sin') > 15 && sobran > 10 ? `<button class="limpiar" data-triage="${sobran}">${ic('x')} O de un saque: ocultar los ${sobran} que no están en tus chats</button>` : '';
@@ -785,7 +803,8 @@ function cliente(ICONOS) {
       const cuerpo = grupos.length
         ? grupos.map((g) => { const s = g.l.filter((c) => c.interesa === 1).length; return `<div class="grupo-cab"><b>${esc(titulo(g))}</b><small>${g.l.length}${s ? ` · ⭐ ${s}` : ''}</small></div><div class="tarjeta glass">${g.l.map(filaCumple).join('')}</div>`; }).join('')
         : '<div class="tarjeta glass"><div class="vacio">Nada con ese filtro.</div></div>';
-      return `${hero}${estado.filtroC === 'sin' ? cta + limpiar : ''}${seg}
+      const recuperar = ocultosEnChats ? `<div class="aviso-card glass"><b>⭐ ${plural(ocultosEnChats, 'cumpleaños que ocultaste aparece', 'cumpleaños que ocultaste aparecen')} en tus chats</b>Puede que los hayas ocultado de un saque con la limpieza. Revisalos de a uno: no cambio nada sin que lo decidas.<button class="boton suave" data-revisar-ocultos>${ic('cumples')} Revisarlos</button></div>` : '';
+      return `${hero}${recuperar}${estado.filtroC === 'sin' ? cta + limpiar : ''}${seg}
       <div class="barra-busca"><label class="buscar glass">${ic('buscar')}<input data-buscar="c" placeholder="Buscar por nombre" value="${esc(estado.busq.c)}"></label><button class="orden glass" data-orden>${ic('orden')}${estado.cOrden === 'az' ? 'A–Z' : 'Fecha'}</button></div>
       ${chips}
       <div class="herr"><span class="pista">${plural(lista.length, 'cumpleaños', 'cumpleaños')}${lista.length > 400 ? ' (muestro 400)' : ''}</span>${lista.length > 1 ? `<button class="link" data-sel="c">${enSel('c') ? 'Listo' : 'Seleccionar varios'}</button>` : ''}</div>
@@ -892,7 +911,7 @@ function cliente(ICONOS) {
     const saludo = d?.saludo || (h < 13 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches');
     const titulo = TITULOS[estado.vista] || `${saludo}${d?.nombre ? ', ' + d.nombre : ''}`;
     const iniciales = (d?.nombre || 'JO').slice(0, 2).toUpperCase();
-    return `<header class="top"><div class="logo brand">${esc(iniciales)}</div><div class="centro"><h1>${esc(titulo)}</h1><p>${esc(d?.fecha || '')}</p></div><button class="redondo glass${estado.vista === 'analisis' ? ' on' : ''}" data-v="analisis" aria-label="Análisis">${ic('analisis')}</button><button class="redondo glass" data-ajustes aria-label="Ajustes">${ic('ajustes')}</button></header>`;
+    return `<header class="top"><div class="logo brand">${esc(iniciales)}</div><div class="centro"><h1>${esc(titulo)}</h1><p>${esc(d?.fecha || '')}</p></div><button class="redondo glass" data-buscar-todo aria-label="Buscar">${ic('buscar')}</button><button class="redondo glass${estado.vista === 'analisis' ? ' on' : ''}" data-v="analisis" aria-label="Análisis">${ic('analisis')}</button><button class="redondo glass" data-ajustes aria-label="Ajustes">${ic('ajustes')}</button></header>`;
   }
 
   function pintar(animar) {
@@ -938,8 +957,10 @@ function cliente(ICONOS) {
     const e = estado.ev[clave] || {};
     abrirHoja(`<h2>${esc(el.dataset.evt)}</h2><div class="meta">${esc(el.dataset.evc)}${el.dataset.evo ? ' · ' + esc(el.dataset.evo) : ''}</div>
       ${citaHTML(e)}
-      <p class="meta" style="margin-top:-6px">Si ya lo resolviste (por ejemplo, la factura ya está pagada) o no te interesa, lo saco de la app. ${/Calendar|Calendario/.test(el.dataset.evo) ? 'No se borra de tu calendario.' : ''}</p>
-      <button class="boton ok full" data-ocultar-ev="${esc(clave)}">${ic('check')} Ya está, sacarlo</button>`);
+      ${e.pid && e.confirmado == null && e.fuente === 'wa' ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px"><button class="boton peligro" data-noconf="${e.pid}">${ic('x')} No es para mí</button><button class="boton ok" data-confirmar="${e.pid}">${ic('check')} Sí, va</button></div>` : ''}
+      ${e.gcal ? `<a class="boton suave full" style="margin-bottom:10px;text-decoration:none" href="${esc(e.gcal)}" target="_blank" rel="noopener">${ic('evento')} Agregar a Google Calendar</a>` : ''}
+      ${e.pid && e.confirmado == null && e.fuente === 'wa' ? '' : `<p class="meta" style="margin-top:-6px">Si ya lo resolviste (por ejemplo, la factura ya está pagada) o no te interesa, lo saco de la app. ${/Calendar|Calendario/.test(el.dataset.evo) ? 'No se borra de tu calendario.' : ''}</p>
+      <button class="boton ok full" data-ocultar-ev="${esc(clave)}">${ic('check')} Ya está, sacarlo</button>`}`);
   }
 
   async function ir(v, forzar) {
@@ -958,7 +979,7 @@ function cliente(ICONOS) {
   const invalidar = () => { estado.hoy = estado.pend = estado.analisis = estado.chats = null; };
 
   function buscarPendiente(id) {
-    return [...(estado.hoy?.pendientes || []), ...(estado.pend?.abiertos || [])].find((p) => p.id === id);
+    return [...(estado.hoy?.pendientes || []), ...(estado.pend?.abiertos || []), ...(estado.busqueda?.pendientes || [])].find((p) => p.id === id);
   }
 
   async function accion(id, que, extra = {}) {
@@ -1048,10 +1069,43 @@ function cliente(ICONOS) {
       ${vacio ? `${lecturaHTML(estado.hoy && estado.hoy.lectura)}` : '<button class="link" data-ayuda-ok>Entendido</button>'}</div>`;
   }
 
+  // Hoja de un cumpleaños: datos, ideas de regalo y acciones.
+  function buscarCumple(id) {
+    return [...(estado.cumples?.cumples || []), ...(estado.hoy?.cumples.importan || []), ...(estado.hoy?.cumples.sinMarcar || []), ...(estado.busqueda?.cumples || [])].find((c) => c.id === id);
+  }
+  function hojaCumple(c) {
+    abrirHoja(`<h2>${esc(c.nombre)}</h2><div class="meta">${esc(c.dias === 0 ? '¡hoy!' : c.cuando)}${c.edad ? ` · cumple ${c.edad}` : ''} · ${esc(c.sugerido ? '⭐ en tus chats' : FUENTE[c.fuente] || '')}${c.nota ? ` · ${esc(c.nota)}` : ''}</div>
+      <span class="eyebrow">Ideas de regalo</span>
+      <form data-ideas="${c.id}" style="display:grid;gap:8px;margin:8px 0 14px"><textarea class="campo" name="t" rows="3" placeholder="Ej.: le gusta el café de especialidad, habló de un libro de Harari…">${esc(c.ideas || '')}</textarea><button class="boton suave">${ic('check')} Guardar ideas</button></form>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${c.interesa === 0 ? '' : `<button class="boton peligro" data-marca-hoja="no" data-id="${c.id}">${ic('x')} Ocultar</button>`}${c.interesa === 1 ? '' : `<button class="boton ok" data-marca-hoja="si" data-id="${c.id}">${ic('estrella')} Avisarme</button>`}</div>
+      ${c.wa ? `<a class="boton suave full" style="margin-top:8px;text-decoration:none" href="${esc(c.wa)}" target="_blank" rel="noopener">${ic('responder')} Saludar</a>` : ''}`);
+  }
+
+  // Búsqueda en todo.
+  let tBuscar;
+  function hojaBuscar() {
+    abrirHoja(`<label class="buscar" style="background:var(--g100)">${ic('buscar')}<input data-buscar-global placeholder="Buscar en chats, mails, agenda, cumples…" autocomplete="off"></label><div id="resbusq"><p class="meta">Escribí un nombre o un tema: «Didi», «asado», «Edenor».</p></div>`);
+    setTimeout(() => $('[data-buscar-global]')?.focus(), 300);
+  }
+  function pintarBusqueda(r) {
+    const caja = $('#resbusq');
+    if (!caja) return;
+    estado.busqueda = r;
+    estado.citas = [];
+    if (!r.total) { caja.innerHTML = `<p class="meta">Nada con «${esc(r.q)}».</p>`; return; }
+    const bloque = (t, html) => (html ? `<span class="eyebrow">${t}</span><div class="tarjeta glass lista-busq">${html}</div>` : '');
+    caja.innerHTML = bloque('Pendientes', r.pendientes.map((p) => `<div class="fila" data-p="${p.id}"><div class="cuerpo"><div class="tit">${esc(p.titulo)}</div><div class="sub">${esc(p.origen || '')}${p.cuando ? ' · ' + esc(p.cuando) : ''}</div></div></div>`).join(''))
+      + bloque('Agenda', r.agenda.map((e) => { estado.ev[e.clave] = e; return `<div class="ev" data-ev="${esc(e.clave)}" data-evt="${esc(e.titulo)}" data-evc="${esc(e.cuando || '')}" data-evo="${esc(e.origen || '')}"><div class="hora">${esc(e.diaTexto)}</div><div class="linea"></div><div class="cuerpo"><div class="tit">${esc(e.titulo)}</div><div class="sub">${esc(e.origen || '')}</div></div></div>`; }).join(''))
+      + bloque('Cumpleaños', r.cumples.map((c) => `<div class="fila" data-cumple-abrir="${c.id}"><span class="tile ${c.interesa === 1 ? 'imp' : c.interesa === 0 ? 'off' : ''}"><b>${c.dia}</b><small>${MES3[c.mes - 1]}</small></span><div class="cuerpo"><div class="tit">${esc(c.nombre)}</div><div class="sub">${esc(c.interesa === 1 ? '⭐ te aviso' : c.interesa === 0 ? 'oculto' : 'sin marcar')} · ${esc(FUENTE[c.fuente] || '')}</div></div></div>`).join(''))
+      + bloque('En tus chats', r.temas.map((t) => `<div class="tema r2"${t.cita.length ? ` data-cita="${estado.citas.push(t) - 1}"` : ''}><span class="pt"></span><span><b>${esc(t.chat)}</b>: ${esc(t.texto)}${t.cita.length ? ' <span class="vercita">ver mensaje</span>' : ''}</span></div>`).join(''))
+      + bloque('Mails', r.mails.map((m) => `<div class="mailrow"><div class="cuerpo"><div class="tit" style="font-size:13.5px">${esc(m.resumen || m.asunto)}</div><div class="sub">${esc(m.de)} · ${esc(m.hace)}</div></div></div>`).join(''))
+      + bloque('Mensajes', r.mensajes.map((m) => `<div class="tema"${` data-cita="${estado.citas.push({ texto: m.chat, cita: [{ texto: m.texto, de: m.de, cuando: m.cuando }] }) - 1}"`}><span class="pt"></span><span><b>${esc(m.chat)}</b> · ${esc(m.de)}: ${esc(m.texto.slice(0, 120))}${m.texto.length > 120 ? '…' : ''} <span class="de">${esc(m.cuando)}</span></span></div>`).join(''));
+  }
+
   // ── Revisar cumpleaños de a uno (mazo de cartas) ──
   const cumplePorId = (id) => (estado.cumples?.cumples || []).find((c) => c.id === id);
-  function abrirRevisar() {
-    const cola = (estado.cumples?.cumples || []).filter((c) => c.interesa === null).sort((a, b) => b.sugerido - a.sugerido || a.dias - b.dias).map((c) => c.id);
+  function abrirRevisar(filtro) {
+    const cola = (estado.cumples?.cumples || []).filter(filtro || ((c) => c.interesa === null)).sort((a, b) => b.sugerido - a.sugerido || a.dias - b.dias).map((c) => c.id);
     if (!cola.length) return toast('No queda nada para revisar');
     estado.revisar = { cola, i: 0, si: 0, no: 0, hist: [] };
     pintarRevisar();
@@ -1185,11 +1239,35 @@ function cliente(ICONOS) {
 
   // ── Eventos ──
   document.addEventListener('click', async (ev) => {
-    const t = ev.target.closest('button,a,.fila[data-p],.fila[data-selp],.fila[data-selc],.ev[data-ev],.tema[data-cita],[data-revisar],#velo');
+    const t = ev.target.closest('button,a,.fila[data-p],.fila[data-selp],.fila[data-selc],.ev[data-ev],.fila.conf[data-ev],.tema[data-cita],[data-cumple-abrir],[data-revisar],#velo');
     if (!t) return;
     if (Date.now() - swHace < 350) return;
     if (t.dataset.rev) return decidir(t.dataset.rev);
     if ('ayudaOk' in t.dataset) { guardarLocal('ayudaPend', '1'); return pintar(false); }
+    if ('buscarTodo' in t.dataset) return hojaBuscar();
+    if (t.dataset.cumpleAbrir) { const c = buscarCumple(Number(t.dataset.cumpleAbrir)); return c && hojaCumple(c); }
+    if (t.dataset.marcaHoja) { cerrarHoja(); return marcarCumple(Number(t.dataset.id), t.dataset.marcaHoja, t); }
+    if ('revisarOcultos' in t.dataset) return abrirRevisar((c) => c.interesa === 0 && c.sugerido);
+    if (t.dataset.confirmar || t.dataset.noconf) {
+      ev.stopPropagation();
+      const id = Number(t.dataset.confirmar || t.dataset.noconf);
+      const si = Boolean(t.dataset.confirmar);
+      cerrarHoja();
+      const fila = t.closest('.fila');
+      if (fila) fila.classList.add('sale');
+      const r = await api('pendientes', si ? { accion: 'confirmar', id } : { accion: 'descartado', id }).catch(() => ({}));
+      if (!r.ok) { if (fila) fila.classList.remove('sale'); return toast('No se pudo'); }
+      toast(si ? 'Agendado ✓' : 'Listo, lo saco', si ? null : async () => { await api('pendientes', { id, accion: 'reabrir' }); invalidar(); ir(estado.vista, true); });
+      invalidar();
+      return setTimeout(() => ir(estado.vista, true), 260);
+    }
+    if (t.dataset.anotar) {
+      const r = await api('pendientes', { accion: 'crear', texto: t.dataset.anotar }).catch(() => ({}));
+      toast(r.ok ? 'Anotado' + (r.cuando ? ' para ' + r.cuando : '') : 'No se pudo');
+      invalidar();
+      return ir(estado.vista, true);
+    }
+    if (t.dataset.frio) { guardarLocal('frio:' + t.dataset.frio, '1'); return pintar(false); }
     if ('analizar' in t.dataset) {
       t.disabled = true;
       toast('Leyendo tus chats… puede tardar un minuto');
@@ -1245,7 +1323,7 @@ function cliente(ICONOS) {
       return pintar(false);
     }
     if (t.dataset.selaccion) return accionMasiva(t.dataset.selaccion);
-    if (t.dataset.ev !== undefined && t.classList.contains('ev')) return t.dataset.ev && hojaEvento(t);
+    if (t.dataset.ev !== undefined && (t.classList.contains('ev') || t.classList.contains('conf'))) return t.dataset.ev && hojaEvento(t);
     if (t.dataset.ocultarEv) {
       const r = await api('agenda', { accion: 'ocultar', clave: t.dataset.ocultarEv }).catch(() => ({}));
       cerrarHoja();
@@ -1292,6 +1370,13 @@ function cliente(ICONOS) {
   });
 
   document.addEventListener('input', (ev) => {
+    if ('buscarGlobal' in ev.target.dataset) {
+      const q = ev.target.value.trim();
+      clearTimeout(tBuscar);
+      if (q.length < 2) return;
+      tBuscar = setTimeout(async () => { const r = await api('buscar?q=' + encodeURIComponent(q)).catch(() => null); if (r) pintarBusqueda(r); }, 300);
+      return;
+    }
     if (!('buscar' in ev.target.dataset)) return;
     const k = ev.target.dataset.buscar || 'c';
     estado.busq[k] = ev.target.value;
@@ -1326,6 +1411,16 @@ function cliente(ICONOS) {
       h.scrollTop = h.scrollHeight;
       cargar(estado.vista, true).then(() => pintar(false)).catch(() => {});
       return;
+    }
+    if (f.dataset.ideas) {
+      const id = Number(f.dataset.ideas);
+      const r = await api('cumples', { accion: 'ideas', id, texto: f.t.value }).catch(() => ({}));
+      if (!r.ok) return toast('No se pudo');
+      const c = buscarCumple(id);
+      if (c) c.ideas = f.t.value.trim();
+      cerrarHoja();
+      toast('🎁 Ideas guardadas');
+      return pintar(false);
     }
     if ('cumple' in f.dataset) {
       const m = /^(\d{1,2})[/-](\d{1,2})/.exec(f.f.value.trim());

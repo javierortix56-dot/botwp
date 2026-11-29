@@ -60,6 +60,11 @@ const {
   obtenerCumples,
   marcarCumples,
   sugerirCumples,
+  repararNombresChats,
+  guardarIdeasCumple,
+  confirmarPendiente,
+  chatsEnfriando,
+  buscarTextoEnMensajes,
   obtenerMensajesCumple,
   obtenerChatsConRespuestaPropia,
   guardarCorreos,
@@ -453,6 +458,7 @@ async function procesarCorreos() {
 const TANDA_CUMPLES = 30;
 
 async function detectarCumplesEnChats({ vueltas = config.asistente?.cumples_vueltas ?? 10 } = {}) {
+  let contactosCumples = null;
   let desde = Number(await obtenerAjuste('cumples_ultimo_id')) || 0;
   let nuevos = 0;
   let marcados = 0;
@@ -460,6 +466,15 @@ async function detectarCumplesEnChats({ vueltas = config.asistente?.cumples_vuel
   for (let vuelta = 0; vuelta < vueltas; vuelta++) {
     const msgs = await obtenerMensajesCumple(desde, tanda);
     if (!msgs.length) break;
+    // Nombres de tu agenda para el chat y para quien escribe: así «Didi» queda
+    // como la tenés guardada y se puede cruzar con Google y el iPhone.
+    const agenda = contactosCumples || (contactosCumples = await obtenerContactos().catch(() => new Map()));
+    const yo = (config.nombre_dueno || '').trim();
+    for (const m of msgs) {
+      const individual = !String(m.chat_id || '').endsWith('@g.us');
+      if (individual) m.chat_nombre = agenda.get(m.chat_id) || (m.chat_nombre !== yo ? m.chat_nombre : null) || m.chat_nombre;
+      if (!Number(m.es_propio) && m.remitente_id) m.remitente = agenda.get(m.remitente_id) || m.remitente;
+    }
     const hallados = await detectarCumples(msgs);
     if (hallados === null) {
       // Falló Gemini: se reintenta en la próxima corrida, pero una tanda que
@@ -475,8 +490,19 @@ async function detectarCumplesEnChats({ vueltas = config.asistente?.cumples_vuel
     await guardarAjuste('cumples_fallos', 0);
     const conocidos = await obtenerCumples();
     for (const h of hallados) {
-      const yaEsta = asistente.cumpleConocido(h.nombre, conocidos);
+      // Ya cargado = mismo nombre y misma fecha (±2 días). Mismo nombre con otra
+      // fecha suele ser otra persona («Jesús» de Facebook vs. Jesús Villa).
+      // Nombre idéntico: es la misma persona. Parecido (solo el nombre de pila,
+      // «Jesús» vs. «Jesús Villa»): solo si además coincide la fecha (±2 días).
+      const nh = asistente.normalizarNombre(h.nombre);
+      const mismos = conocidos.filter((c) => asistente.cumpleConocido(h.nombre, [c]));
+      const fecha = (c) => asistente.mismaFechaAnual(c.dia, c.mes, h.dia, h.mes, 2);
+      const exactos = mismos.filter((c) => asistente.normalizarNombre(c.nombre) === nh);
+      const yaEsta = exactos.find(fecha) || exactos[0] || mismos.find(fecha) || null;
       if (yaEsta) {
+        // Aparece en tus chats: queda con ⭐ (y si lo habías ocultado, se te
+        // ofrece de nuevo en Cumples, sin cambiar lo que decidiste).
+        if (yaEsta.id && !Number(yaEsta.sugerido)) { await sugerirCumples([yaEsta.id]); yaEsta.sugerido = 1; }
         // Ya lo tenías (Google, iPhone o manual): si lo saludaste vos, es señal de
         // que te importa. Solo se marca si no hay dudas de quién es: una única
         // persona con ese nombre cuyo cumpleaños cae en la fecha del saludo (±1
@@ -519,7 +545,8 @@ async function detectarCumplesEnChats({ vueltas = config.asistente?.cumples_vuel
 /** Marca con ⭐ los cumpleaños sin marcar de gente con la que hablás por WhatsApp. */
 async function sugerirCumplesDeChats() {
   const [chats, contactos, cumples] = await Promise.all([obtenerChatsConRespuestaPropia(365), obtenerContactos(), obtenerCumples()]);
-  const sinMarcar = cumples.filter((c) => c.interesa == null && !Number(c.sugerido));
+  // También los ocultos: si la persona está en tus chats, se te ofrece de nuevo.
+  const sinMarcar = cumples.filter((c) => !Number(c.sugerido) && Number(c.interesa) !== 1);
   const ids = [];
   for (const ch of chats) {
     const nombre = contactos.get(ch.chat_id);
@@ -585,7 +612,7 @@ const claveEvento = (fecha, titulo) => `${String(fecha || '').slice(0, 10)}|${as
 
 function eventosAgenda(abiertos, agendaGoogle, ocultos = new Set()) {
   const todos = [
-    ...abiertos.filter((p) => p.tipo === 'evento' && p.fecha_limite).map((p) => ({ titulo: p.titulo, fecha: p.fecha_limite, origen: p.origen, cita: p.cita, pid: Number(p.id), fuente: p.fuente })),
+    ...abiertos.filter((p) => p.tipo === 'evento' && p.fecha_limite).map((p) => ({ titulo: p.titulo, fecha: p.fecha_limite, origen: p.origen, cita: p.cita, pid: Number(p.id), fuente: p.fuente, confirmado: p.confirmado == null ? null : Number(p.confirmado) })),
     ...agendaGoogle.map((e) => ({ titulo: e.titulo, fecha: e.inicio, origen: e.lugar ? `📆 ${e.lugar}` : e.fuente === 'iphone' ? '📱 Calendario' : '📆 Calendar' })),
   ];
   // Un mismo asunto puede llegar por dos lados (el mail de Edenor y el evento
@@ -667,7 +694,7 @@ async function avisarCumplesDeHoy() {
   for (const c of deHoy) {
     const wa = linkWhatsApp(c.nombre, contactos, asistente.textoSaludo(c.nombre));
     const edad = c.anio && Number(c.anio) > 1900 ? ` (cumple ${Number(hoy.slice(0, 4)) - Number(c.anio)})` : '';
-    postNtfy(`🎂 Hoy cumple ${c.nombre}${edad}`, wa ? 'Tocá «Saludar» para escribirle por WhatsApp.' : 'No te olvides de saludar.', {
+    postNtfy(`🎂 Hoy cumple ${c.nombre}${edad}`, `${wa ? 'Tocá «Saludar» para escribirle por WhatsApp.' : 'No te olvides de saludar.'}${c.ideas ? `\nIdeas de regalo: ${c.ideas}` : ''}`, {
       prioridad: 'default', tags: ['birthday'], click: wa || `${urlPublica()}/app#cumples`,
       acciones: wa ? [{ etiqueta: 'Saludar', url: wa }, { etiqueta: 'Abrir app', url: `${urlPublica()}/app` }] : [{ etiqueta: 'Abrir app', url: `${urlPublica()}/app` }],
     });
@@ -723,6 +750,7 @@ async function analizarAhora(motivo = 'programado') {
         });
       }
       await detectarCumplesEnChats().catch((err) => console.error(`[Lectura] Error detectando cumpleaños:`, err.message));
+      await sugerirCumplesDeChats().catch(() => 0);
       await guardarAjuste('ultimo_analisis', { ts: Math.floor(Date.now() / 1000), mensajes: nuevos, motivo });
       console.log(`[Lectura ${motivo}] ${nuevos} mensajes nuevos leídos en ${Math.round((Date.now() - t0) / 1000)} s`);
       return { ok: true, mensajes: nuevos };
@@ -898,6 +926,35 @@ async function avisarRecordatorios() {
     postNtfy(`⏰ ${recortar(p.titulo, 60)}`, `Recordatorio (${p.id}): ${p.titulo}`, { prioridad: 'high', tags: ['alarm_clock'], click: `${urlPublica()}/app`, acciones: [{ etiqueta: 'Abrir app', url: `${urlPublica()}/app` }] });
     await marcarRecordatorioAvisado(p.id);
     console.log(`[Recordatorio] Avisado #${p.id}${ok ? ' (WhatsApp y ntfy)' : ' (ntfy)'}`);
+  }
+}
+
+/**
+ * Dos horas antes de un plan con hora que salió de un chat o de un mail (los
+ * del calendario ya tienen su propia alarma): una push con lo que se habló.
+ */
+async function avisarPrevios() {
+  const hoy = asistente.hoyISO();
+  const [abiertos, agendaG, ocultos, avisados] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerEventosOcultos(), obtenerAjuste('previos_avisados')]);
+  const ya = new Set(avisados?.dia === hoy ? avisados.claves || [] : []);
+  const ahora = new Date().toLocaleString('sv-SE', { timeZone: TZ }).slice(11, 16).split(':').map(Number);
+  const ahoraMin = ahora[0] * 60 + ahora[1];
+  let nuevos = 0;
+  for (const e of agendaParaApp(abiertos, agendaG, ocultos, hoy, 0)) {
+    if (!e.pid || e.confirmado === 0 || !/^\d{2}:\d{2}$/.test(e.hora) || e.hora === '00:00' || ya.has(e.clave)) continue;
+    const [h, m] = e.hora.split(':').map(Number);
+    const faltan = h * 60 + m - ahoraMin;
+    if (faltan > 125 || faltan < 95) continue;
+    const cita = e.cita.at(-1);
+    postNtfy(`⏰ A las ${e.hora}: ${recortar(e.titulo, 60)}`, cita ? `Lo que hablaron: «${recortar(cita.texto, 160)}» (${cita.de})` : (e.origen || 'Lo detecté en tus chats.'), {
+      tags: ['alarm_clock'], click: `${urlPublica()}/app#pendientes`, acciones: [{ etiqueta: 'Ver', url: `${urlPublica()}/app#pendientes` }],
+    });
+    ya.add(e.clave);
+    nuevos++;
+  }
+  if (nuevos) {
+    await guardarAjuste('previos_avisados', { dia: hoy, claves: [...ya] });
+    console.log(`[Previos] Avisé ${nuevos} plan(es) que empiezan en 2 h`);
   }
 }
 
@@ -1221,7 +1278,7 @@ function cumpleParaApp(c, hoy) {
     id: Number(c.id), nombre: c.nombre, dia: Number(c.dia), mes: Number(c.mes), dias: prox.dias,
     cuando: prox.dias === 0 ? 'hoy' : prox.dias === 1 ? 'mañana' : asistente.fechaCorta(prox.iso),
     edad: c.anio && Number(c.anio) > 1900 ? Number(prox.iso.slice(0, 4)) - Number(c.anio) : null,
-    interesa: c.interesa == null ? null : Number(c.interesa), sugerido: Boolean(Number(c.sugerido)), fuente: c.fuente, nota: c.nota || '',
+    interesa: c.interesa == null ? null : Number(c.interesa), sugerido: Boolean(Number(c.sugerido)), fuente: c.fuente, nota: c.nota || '', ideas: c.ideas || '',
   };
 }
 
@@ -1250,7 +1307,8 @@ function agendaParaApp(abiertos, agendaG, ocultos, hoy, dias) {
     .filter((e) => { const iso = String(e.fecha).slice(0, 10); return iso >= hoy && iso <= hasta; })
     .sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)))
     .filter((e) => { const k = `${String(e.fecha).slice(0, 10)}|${asistente.normalizarNombre(e.titulo).slice(0, 40)}`; if (vistos.has(k)) return false; vistos.add(k); return true; })
-    .map((e) => ({ clave: claveEvento(e.fecha, e.titulo), titulo: e.titulo, origen: e.origen || '', cita: leerCita(e.cita), pid: e.pid || null, fuente: e.fuente || (e.pid ? '' : 'calendario'), dia: String(e.fecha).slice(0, 10), diaTexto: asistente.fechaCorta(String(e.fecha).slice(0, 10)), hora: String(e.fecha).slice(11, 16), ...etiquetaFecha(e.fecha, hoy) }));
+    .map((e) => ({ clave: claveEvento(e.fecha, e.titulo), titulo: e.titulo, origen: e.origen || '', cita: leerCita(e.cita), pid: e.pid || null, fuente: e.fuente || (e.pid ? '' : 'calendario'), confirmado: e.pid ? (e.confirmado ?? null) : 1,
+      gcal: e.pid ? asistente.linkGoogleCalendar({ titulo: e.titulo, dia: String(e.fecha).slice(0, 10), hora: String(e.fecha).slice(11, 16), detalle: leerCita(e.cita).map((c) => `«${c.texto}» (${c.de})`).join('\n') }) : null, dia: String(e.fecha).slice(0, 10), diaTexto: asistente.fechaCorta(String(e.fecha).slice(0, 10)), hora: String(e.fecha).slice(11, 16), ...etiquetaFecha(e.fecha, hoy) }));
 }
 
 /** Tu propio cumpleaños (config.nombre_completo) no se muestra como uno más para marcar. */
@@ -1262,7 +1320,7 @@ function esMiCumple(c) {
 async function datosHoy() {
   const hoy = asistente.hoyISO();
   const ahora = Math.floor(Date.now() / 1000);
-  const [abiertos, agendaG, cumples, brief, ultimo, paraSemana, ocultos, contactos, lectura, sinLeer] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples(), obtenerAjuste('ultimo_brief'), ultimoReporte('digest'), obtenerPendientesParaAnalisis(ahora - 14 * 86400), obtenerEventosOcultos(), obtenerContactos().catch(() => new Map()), obtenerAjuste('ultimo_analisis'), contarPendientes().catch(() => null)]);
+  const [abiertos, agendaG, cumples, brief, ultimo, paraSemana, ocultos, contactos, lectura, sinLeer, historia, frios] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples(), obtenerAjuste('ultimo_brief'), ultimoReporte('digest'), obtenerPendientesParaAnalisis(ahora - 14 * 86400), obtenerEventosOcultos(), obtenerContactos().catch(() => new Map()), obtenerAjuste('ultimo_analisis'), contarPendientes().catch(() => null), obtenerPendientes({ estado: 'todos', limite: 1500 }), chatsEnfriando().catch(() => [])]);
   const semana = analitica.analizarPendientes(paraSemana, { ahora, dias: 7, hoy });
   const agenda = agendaParaApp(abiertos, agendaG, ocultos, hoy, 7);
   const lista = cumples.filter((c) => !esMiCumple(c)).map((c) => cumpleParaApp(c, hoy));
@@ -1287,6 +1345,12 @@ async function datosHoy() {
     ultimo: ultimo ? { id: Number(ultimo.id), hace: haceCuantoCorto(ultimo.creado_en), detalle: brief?.idDetalle || null } : null,
     // Qué tan al día está la lectura: para que «nada pendiente» no se confunda
     // con «todavía no leí».
+    // Planes detectados en chats que todavía no confirmaste (30 días).
+    porConfirmar: agendaParaApp(abiertos, agendaG, ocultos, hoy, 30).filter((e) => e.pid && e.fuente === 'wa' && e.confirmado == null).slice(0, 6),
+    // Gente con la que hablabas seguido y hace semanas que no.
+    enfriando: frios.map((f) => ({ id: f.chat_id, nombre: contactos.get(f.chat_id) || f.nombre || 'Sin nombre', hace: haceCuantoCorto(f.ultimo), wa: String(f.chat_id).endsWith('@s.whatsapp.net') ? `https://wa.me/${String(f.chat_id).split('@')[0]}` : null })).filter((f) => f.nombre !== (config.nombre_dueno || '').trim()).slice(0, 3),
+    // Pagos que llegan todos los meses y este mes todavía no.
+    recurrentes: asistente.vencimientosRecurrentes(historia, hoy),
     lectura: { hace: lectura?.ts ? haceCuantoCorto(lectura.ts) : null, sinLeer: Number(sinLeer) || 0, leyendo: Boolean(analizando || digestEnCurso) },
     whatsapp: estadoWA === 'conectado' ? 'conectado' : estadoWA,
     semana: { cerrados: semana.cerrados, creados: semana.creados, cerradosPrev: semana.cerradosPrev },
@@ -1347,10 +1411,36 @@ async function manejarApi(ruta, metodo, req, res, url) {
     return responderJSON(res, { ok: cuerpo.accion === 'ocultar' ? await ocultarEvento(cuerpo.clave) : await mostrarEvento(cuerpo.clave) });
   }
 
+  // Búsqueda en todo: pendientes, agenda, cumpleaños, temas de chats, mails y mensajes.
+  if (ruta === '/api/buscar' && metodo === 'GET') {
+    const q = String(url.searchParams.get('q') || '').trim().slice(0, 60);
+    const n = asistente.normalizarNombre(q);
+    if (n.length < 2) return responderJSON(res, { q, total: 0 });
+    const desde = Math.floor(Date.now() / 1000) - 7 * 86400;
+    const [abiertos, agendaG, ocultos, cumples, resumenes, correos, mensajes] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerEventosOcultos(), obtenerCumples(), obtenerResumenesChat(desde), obtenerCorreosRecientes(desde), buscarTextoEnMensajes(q)]);
+    const tiene = (...t) => asistente.normalizarNombre(t.filter(Boolean).join(' ')).includes(n);
+    const r = {
+      q,
+      pendientes: abiertos.filter((p) => p.tipo !== 'evento' && tiene(p.titulo, p.origen)).slice(0, 10).map((p) => pendienteParaApp(p, hoy)),
+      agenda: agendaParaApp(abiertos, agendaG, ocultos, hoy, 30).filter((e) => tiene(e.titulo, e.origen)).slice(0, 10),
+      cumples: cumples.filter((c) => !esMiCumple(c) && tiene(c.nombre)).slice(0, 10).map((c) => cumpleParaApp(c, hoy)),
+      temas: resumenes.flatMap((x) => x.temas.filter((t) => tiene(t.texto, t.de, x.nombre)).map((t) => ({ chat: x.nombre, texto: t.texto, de: t.de, cita: leerCita(t.cita) }))).slice(0, 12),
+      mails: correos.filter((c) => tiene(c.asunto, c.resumen, c.de)).slice(0, 8).map((c) => ({ de: remitenteCorto(c.de), asunto: c.asunto, resumen: c.resumen || '', hace: haceCuantoCorto(c.fecha) })),
+      mensajes: mensajes.map((m) => ({ chat: m.chat_nombre || '', de: Number(m.es_propio) ? (config.nombre_dueno || 'Vos') : (m.remitente || ''), texto: String(m.cuerpo || '').slice(0, 280), cuando: leerCita([{ texto: 'x', ts: m.timestamp }])[0].cuando })),
+    };
+    r.total = ['pendientes', 'agenda', 'cumples', 'temas', 'mails', 'mensajes'].reduce((t, k) => t + r[k].length, 0);
+    return responderJSON(res, r);
+  }
+
   // Leer los mensajes nuevos ahora (sin mandar resumen). Si tarda, sigue solo.
   if (ruta === '/api/analizar' && metodo === 'POST') {
     const r = await Promise.race([analizarAhora('a pedido'), new Promise((ok) => setTimeout(() => ok({ ok: true, enCurso: true }), 25000))]);
     return responderJSON(res, r);
+  }
+
+  // «Sí, va»: el plan detectado en un chat queda confirmado.
+  if (ruta === '/api/pendientes' && metodo === 'POST' && cuerpo.accion === 'confirmar') {
+    return responderJSON(res, { ok: await confirmarPendiente(cuerpo.id, 1) });
   }
 
   if (ruta === '/api/pendientes' && metodo === 'POST' && Array.isArray(cuerpo.ids) && ['hecho', 'descartado'].includes(cuerpo.accion)) {
@@ -1392,6 +1482,9 @@ async function manejarApi(ruta, metodo, req, res, url) {
     if (['si', 'no', 'nada'].includes(cuerpo.accion)) {
       const filas = await marcarCumples((cuerpo.ids || []).slice(0, 500), cuerpo.accion === 'si' ? 1 : cuerpo.accion === 'no' ? 0 : null);
       return responderJSON(res, { ok: filas.length > 0 });
+    }
+    if (cuerpo.accion === 'ideas') {
+      return responderJSON(res, { ok: await guardarIdeasCumple(cuerpo.id, cuerpo.texto) });
     }
     if (cuerpo.accion === 'triage') {
       // Oculta de una vez todos los sin marcar que no están en tus chats.
@@ -2094,7 +2187,25 @@ async function main() {
   console.log(`[Bot] Digest programado (America/Argentina/Buenos_Aires): ${horasDigest.join(' , ')}`);
   // Al arrancar, revisa los chats guardados buscando cumpleaños (sin esperar al
   // próximo resumen). Avanza con un cursor: si ya está al día, no gasta nada.
-  setTimeout(() => { detectarCumplesEnChats().catch((err) => console.error('[Cumples]', err.message)); }, 90 * 1000).unref?.();
+  setTimeout(async () => {
+    try {
+      // Nombres de chats que habían quedado mal (el tuyo, o el del perfil en vez
+      // del de tu agenda) y, una sola vez, volver a buscar cumpleaños en todo lo
+      // guardado con esos nombres y la lista de palabras ampliada.
+      const reparados = await repararNombresChats((config.nombre_dueno || '').trim() || 'DUEÑO');
+      if (reparados) console.log(`[Cumples] ${reparados} mensajes con el nombre del chat corregido (agenda o la otra persona)`);
+      let vueltas;
+      if (!(await obtenerAjuste('cumples_rescan_v3'))) {
+        await guardarAjuste('cumples_ultimo_id', 0);
+        await guardarAjuste('cumples_rescan_v3', { ts: Math.floor(Date.now() / 1000) });
+        vueltas = 40;
+        console.log('[Cumples] Vuelvo a revisar todos los mensajes guardados buscando cumpleaños');
+      }
+      await detectarCumplesEnChats(vueltas ? { vueltas } : {});
+      const sugeridos = await sugerirCumplesDeChats();
+      if (sugeridos) console.log(`[Cumples] ${sugeridos} cumpleaños de gente con la que hablás quedaron con ⭐`);
+    } catch (err) { console.error('[Cumples]', err.message); }
+  }, 90 * 1000).unref?.();
   // Lectura en segundo plano cada `resumen.analisis_cada_horas` (default 2) de
   // 9:45 a 23:45, sin mandar nada: pendientes y agenda al día entre resúmenes.
   const cada = Number(config.resumen?.analisis_cada_horas ?? 2);
@@ -2116,7 +2227,10 @@ async function main() {
     } catch (err) { console.error('[Lectura inicio]', err.message); }
   }, 150 * 1000).unref?.();
   // Recordatorios con hora: se revisan cada 5 minutos.
-  cron.schedule('*/5 * * * *', () => { avisarRecordatorios().catch((err) => console.error('[Recordatorio]', err.message)); }, { timezone: 'America/Argentina/Buenos_Aires' });
+  cron.schedule('*/5 * * * *', () => {
+    avisarRecordatorios().catch((err) => console.error('[Recordatorio]', err.message));
+    avisarPrevios().catch((err) => console.error('[Previos]', err.message));
+  }, { timezone: 'America/Argentina/Buenos_Aires' });
 }
 
 main();
