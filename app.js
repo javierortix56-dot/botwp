@@ -1151,6 +1151,15 @@ function cliente(ICONOS) {
       + bloque('Mensajes', r.mensajes.map((m) => `<div class="tema"${` data-cita="${estado.citas.push({ texto: m.chat, cita: [{ texto: m.texto, de: m.de, cuando: m.cuando }] }) - 1}"`}><span class="pt"></span><span><b>${esc(m.chat)}</b> · ${esc(m.de)}: ${esc(m.texto.slice(0, 120))}${m.texto.length > 120 ? '…' : ''} <span class="de">${esc(m.cuando)}</span></span></div>`).join(''));
   }
 
+  const leerLocal = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const guardarLocal = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  function ayudaPendientes(vacio) {
+    return `<div class="ayuda-card glass">${vacio ? '<b>✨ No tenés nada para resolver</b>' : '<b>Qué aparece acá</b>'}
+      <ul><li>💬 Lo que te pidieron o prometiste en WhatsApp («quedamos en…», «¿me pasás…?»)</li><li>⏳ Chats donde te escribieron y no contestaste</li><li>📧 Mails con algo para hacer o con vencimiento</li><li>✍️ Lo que anotás vos con el botón <b>+</b> del medio («llamar al plomero el jueves»)</li></ul>
+      <p>Los planes con fecha (un asado, una reunión) van a <b>Agenda</b>. Para cerrar algo tocá el círculo o deslizá →; tocá el resto para ver de dónde salió.</p>
+      ${vacio ? `${lecturaHTML(estado.hoy && estado.hoy.lectura)}` : '<button class="link" data-ayuda-ok>Entendido</button>'}</div>`;
+  }
+
   // ── Revisar cumpleaños de a uno (mazo de cartas) ──
   const cumplePorId = (id) => (estado.cumples?.cumples || []).find((c) => c.id === id);
   function abrirRevisar(filtro) {
