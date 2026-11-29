@@ -170,8 +170,12 @@ async function conectar() {
   const colCorreos = await dbExecute('PRAGMA table_info(correos)', 'columnas-correos');
   if (!colCorreos.rows.some((c) => c.name === 'clase')) {
     await dbExecute('ALTER TABLE correos ADD COLUMN clase TEXT', 'migrar-correos-clase');
-    await dbExecute('ALTER TABLE pendientes ADD COLUMN cita TEXT', 'migrar-pendientes-cita');
     await dbExecute('ALTER TABLE correos ADD COLUMN resumen TEXT', 'migrar-correos-resumen');
+  }
+  // Cita textual de los mensajes que respaldan un pendiente (migración propia).
+  const colPendientes = await dbExecute('PRAGMA table_info(pendientes)', 'columnas-pendientes');
+  if (!colPendientes.rows.some((c) => c.name === 'cita')) {
+    await dbExecute('ALTER TABLE pendientes ADD COLUMN cita TEXT', 'migrar-pendientes-cita');
   }
   // Veces que el análisis de un mensaje falló: tras varios intentos se abandona
   // en vez de reintentarlo (y gastar Gemini) en cada digest para siempre.
