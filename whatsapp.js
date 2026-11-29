@@ -105,6 +105,28 @@ function nombreRemitente(msg, chatId) {
   return nombreDeContacto(msg.key.participant || chatId, jidAlternativoParticipante(msg.key) || jidAlternativo(msg.key)) || msg.pushName || null;
 }
 
+/**
+ * Una sola vez: le pide a WhatsApp la sincronización completa de contactos
+ * (la que hace WhatsApp Web al vincularse), que trae los nombres con los que
+ * JO los tiene guardados en el teléfono. Llegan como contacts.upsert y los
+ * guarda procesarContactos. Si falla no pasa nada: se reintenta en otro arranque.
+ */
+async function sincronizarAgendaUnaVez() {
+  const { obtenerAjuste, guardarAjuste } = require('./db');
+  if (!sock?.resyncAppState || (await obtenerAjuste('agenda_resync_v1'))) return;
+  await new Promise((r) => setTimeout(r, 20000));
+  if (!sock || !listo) return;
+  const antes = nombresAgenda.size;
+  try {
+    await sock.resyncAppState(['critical_unblock_low', 'regular_high'], true);
+    await guardarAjuste('agenda_resync_v1', { ts: Math.floor(Date.now() / 1000) });
+    await cargarNombresAgenda();
+    console.log(`[WA] Agenda sincronizada: ${nombresAgenda.size} contactos con nombre (antes ${antes})`);
+  } catch (err) {
+    console.warn(`[WA] No se pudo sincronizar la agenda completa: ${err.message}`);
+  }
+}
+
 function idsPropios() {
   const ids = new Set();
   const env = normalizarJid(process.env.MY_WHATSAPP_ID);
@@ -463,6 +485,7 @@ async function iniciarCliente(callbacks = {}) {
       // Precargar los nombres de todos los grupos (archivados incluidos) para
       // que la ráfaga de mensajes offline no dependa de groupMetadata.
       cargarNombresGrupos().catch(() => {});
+      sincronizarAgendaUnaVez().catch(() => {});
       if (callbacks.onListo) callbacks.onListo();
     }
 
