@@ -338,8 +338,19 @@ test('panel: pendientes, cumpleaños y Google', async () => {
   assert.match(g.body, /const BOT_CLAVE = &#39;clave-de-prueba&#39;/);
   assert.match(g.body, /Conectado · último envío/);
 
-  const inicio = await llamar('/');
+  const raiz = await llamar('/');
+  assert.equal(raiz.statusCode, 302, 'la raíz lleva a la app');
+  assert.equal(raiz.headers.Location, '/app');
+  const inicio = await llamar('/panel');
   assert.match(inicio.body, /Hola, JO/);
+  assert.match(inicio.body, /Calendario del iPhone<\/span><small>vía Google/, 'el iPhone entra por Google');
+
+  const estado = JSON.parse((await llamar('/api/estado')).body);
+  assert.equal(estado.whatsapp, 'conectado');
+  assert.ok(estado.google && estado.google.atrasado === false);
+  assert.ok(estado.iphone, 'iPhone conectado (por Atajo o por Google)');
+  assert.equal(estado.notificaciones, 'ambos');
+  assert.equal((await llamar('/api/estado', 'GET', null, { cookie: null })).statusCode, 401);
   assert.match(inicio.body, /📌 Pendientes<\/span><small>\d+ abiertos/);
   assert.match(inicio.body, /<b>3 <small[^>]*>\/ 900<\/small><\/b>/, 'uso de Gemini');
 });

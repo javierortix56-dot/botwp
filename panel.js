@@ -152,9 +152,9 @@ function paginaInicio(e) {
 function paginaAccion({ icono = '⏳', titulo, texto, detalle = '' }) {
   return layout({
     titulo,
-    volver: '/',
+    volver: '/app',
     cuerpo: `<div class="card centro"><div class="icono">${icono}</div><h1>${escapar(titulo)}</h1><p class="sub">${escapar(texto)}</p>${detalle ? `<p class="sub" style="font-size:.85rem;margin-top:10px">${escapar(detalle)}</p>` : ''}</div>
-<a class="btn" style="margin-top:12px" href="/">Volver al inicio</a>`,
+<a class="btn" style="margin-top:12px" href="/app">Volver a la app</a>`,
   });
 }
 
@@ -184,7 +184,7 @@ function paginaReportes(reportes, { tz = 'America/Argentina/Buenos_Aires' } = {}
     : '<li><p class="sub" style="padding:14px 0">Todavía no hay resúmenes guardados.</p></li>';
   return layout({
     titulo: 'Resúmenes enviados',
-    volver: '/',
+    volver: '/app',
     cuerpo: `<h1>📜 Resúmenes enviados</h1><p class="sub">Los últimos ${reportes.length}. Tocá uno para verlo completo.</p><div class="card" style="padding:4px 16px;margin-top:16px"><ul class="lista">${items}</ul></div>`,
   });
 }
@@ -210,7 +210,7 @@ function paginaReporte(r, bloques, { tz = 'America/Argentina/Buenos_Aires' } = {
 }
 
 function paginaNoEncontrado() {
-  return layout({ titulo: 'No encontrado', volver: '/', cuerpo: '<div class="card centro"><div class="icono">🔍</div><h1>No lo encontré</h1><p class="sub">Puede que ese resumen ya no exista.</p></div>' });
+  return layout({ titulo: 'No encontrado', volver: '/app', cuerpo: '<div class="card centro"><div class="icono">🔍</div><h1>No lo encontré</h1><p class="sub">Puede que ese resumen ya no exista.</p></div>' });
 }
 
 /** 401: panel privado. Ofrece mandar el link de acceso al WhatsApp del dueño. */
@@ -253,7 +253,7 @@ function paginaSesion({ hecho = false } = {}) {
   }
   return layout({
     titulo: 'Vincular de nuevo',
-    volver: '/',
+    volver: '/app',
     cuerpo: `<div class="card"><h1>🔗 Vincular WhatsApp de nuevo</h1><p class="sub">Usalo solo si los resúmenes dejan de llegar o ves "Esperando el mensaje" en WhatsApp. Se borra la sesión actual y aparece un código QR para escanear.</p>
 <form method="POST" action="/sesion" style="margin-top:16px" onsubmit="return confirm('¿Borrar la sesión actual y vincular de nuevo?')"><button class="btn peligro" type="submit">Borrar sesión y mostrar QR</button></form></div>`,
   });
@@ -277,7 +277,7 @@ ${c.esGrupo ? `<div><label>Modo</label>${select('modo', c.chat_nombre, c.modo ||
 
   return layout({
     titulo: 'Configuración',
-    volver: '/',
+    volver: '/app',
     cuerpo: `${mensaje ? `<div class="aviso ok">${escapar(mensaje)}</div>` : ''}<h1>⚙️ Configuración</h1><p class="sub">Los cambios se guardan en la base y no se pierden con los deploys.</p>
 <form method="POST" action="/configurar">
 <h2>Vos</h2>
@@ -328,7 +328,7 @@ function paginaPendientes({ abiertos = [], cerrados = [], hoy = '', mensaje = ''
     : '';
   return layout({
     titulo: 'Pendientes',
-    volver: '/',
+    volver: '/app',
     cuerpo: `${mensaje ? `<div class="aviso ok">${escapar(mensaje)}</div>` : ''}<h1>📌 Pendientes</h1>
 <p class="sub">Lo mismo que podés hacer desde WhatsApp con «listo 3» o «posponer 3 viernes».</p>
 <h2>Para resolver (${resolver.length})</h2><div class="card">${bloque(resolver, '✅ Nada pendiente.')}</div>
@@ -361,7 +361,7 @@ function paginaCumples({ cumples = [], mensaje = '' } = {}) {
   const lista = (l, vacio) => (l.length ? `<ul class="lista">${l.map(fila).join('')}</ul>` : `<p class="sub">${vacio}</p>`);
   return layout({
     titulo: 'Cumpleaños',
-    volver: '/',
+    volver: '/app',
     cuerpo: `${mensaje ? `<div class="aviso ok">${escapar(mensaje)}</div>` : ''}<h1>🎂 Cumpleaños</h1>
 <p class="sub">⭐ = te aviso. ✖ = no lo muestro nunca. Los ⭐ al lado del nombre aparecen en tus chats de WhatsApp. Desde WhatsApp: «cumple sí 12» / «cumple no 12».</p>
 <input type="text" placeholder="🔍 Buscar por nombre" oninput="var q=this.value.toLowerCase();document.querySelectorAll('[data-n]').forEach(function(li){li.style.display=li.dataset.n.indexOf(q)>=0?'':'none'})" style="margin-top:14px">
@@ -382,7 +382,7 @@ function paginaCumples({ cumples = [], mensaje = '' } = {}) {
 function paginaGoogle({ script = '', ultima = null, resumen = '' } = {}) {
   return layout({
     titulo: 'Gmail y Calendar',
-    volver: '/',
+    volver: '/app',
     cuerpo: `<h1>📧 Gmail, Calendar y cumpleaños</h1>
 <div class="aviso ${ultima ? 'ok' : 'alerta'}">${ultima ? `Conectado · último envío ${escapar(ultima)}${resumen ? ` · ${escapar(resumen)}` : ''}` : 'Todavía no recibí nada de Google.'}</div>
 <div class="card"><p class="sub" style="margin-top:0">Un script gratis en <b>tu</b> cuenta de Google le manda al bot, cada 30 minutos, los mails de los últimos 2 días (sin Promociones ni Social), tu agenda de 14 días y los cumpleaños de Contactos. El bot nunca entra a tu cuenta.</p>
@@ -405,7 +405,7 @@ function paginaIphone({ url = '', clave = '', ultima = null, resumen = '' } = {}
   const paso = (n, titulo, cuerpo) => `<div class="chat"><div class="chat-nombre"><span>${n}. ${titulo}</span></div><div class="sub" style="font-size:.92rem">${cuerpo}</div></div>`;
   return layout({
     titulo: 'iPhone',
-    volver: '/',
+    volver: '/app',
     cuerpo: `<h1>📱 Calendario y cumpleaños del iPhone</h1>
 <div class="aviso ${ultima ? 'ok' : 'alerta'}">${ultima ? `Conectado · último envío ${escapar(ultima)}${resumen ? ` · ${escapar(resumen)}` : ''}` : 'Todavía no recibí nada del iPhone.'}</div>
 <p class="sub">Un Atajo de la app <b>Atajos</b> lee el calendario <b>Cumpleaños</b> (incluye los que vienen de Contactos de iCloud, Google o Facebook) y tu agenda de 14 días, y se los manda al bot todas las mañanas. No usa contraseñas. Se arma una sola vez (~10 min).</p>

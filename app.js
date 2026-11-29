@@ -660,17 +660,29 @@ function cliente(ICONOS) {
     setTimeout(() => $('#hoja input[name=t]')?.focus(), 350);
   }
 
-  function hojaAjustes() {
-    abrirHoja(`<h2>Ajustes</h2><div class="meta">Conexiones y configuración del bot</div>
-      <div class="tarjeta glass lista">
-        <a href="/google">${ic('mail')}<span>Gmail y Google Calendar</span>${ic('derecha', 'cv')}</a>
-        <a href="/iphone">${ic('telefono')}<span>Calendario del iPhone</span>${ic('derecha', 'cv')}</a>
-        <a href="/sesion">${ic('enlace')}<span>Vincular WhatsApp</span>${ic('derecha', 'cv')}</a>
+  // Ajustes: estado real de cada conexión (lo que antes había que ir a ver al
+  // panel) y accesos a la configuración.
+  async function hojaAjustes() {
+    const fila = (icono, titulo, valor, ok, href) => `<a href="${href || '#'}"${href ? '' : ' data-nada'}>${ic(icono)}<span>${esc(titulo)}<br><small style="font-weight:500;color:${ok === false ? 'var(--bad)' : ok === 'ojo' ? 'var(--warn)' : 'var(--g500)'}">${ok === false ? '● ' : ok === 'ojo' ? '● ' : '<span style="color:var(--ok)">●</span> '}${esc(valor)}</small></span>${href ? ic('derecha', 'cv') : ''}</a>`;
+    abrirHoja('<h2>Ajustes</h2><div class="meta">Cargando el estado…</div>');
+    let e = {};
+    try { e = await api('estado'); } catch {}
+    const g = e.gemini || { total: 0, limite: 900 };
+    abrirHoja(`<h2>Ajustes</h2><div class="meta">Estado de las conexiones${e.proximoResumen ? ` · próximo resumen ${esc(e.proximoResumen)}` : ''}</div>
+      <span class="eyebrow">Conexiones</span>
+      <div class="tarjeta glass lista" style="margin:8px 0 14px">
+        ${fila('responder', 'WhatsApp', e.whatsapp === 'conectado' ? 'Conectado, escuchando tus chats' : `Estado: ${e.whatsapp || 'desconocido'}`, e.whatsapp === 'conectado' ? true : false, e.whatsapp === 'conectado' ? null : '/sesion')}
+        ${fila('mail', 'Gmail y Google Calendar', e.google ? (e.google.atrasado ? `Última carga ${e.google.hace}: la tarea automática no está corriendo` : `Última carga ${e.google.hace}`) : 'Sin conectar', e.google ? (e.google.atrasado ? 'ojo' : true) : false, '/google')}
+        ${fila('telefono', 'Calendario del iPhone', e.iphone ? (e.iphone.via === 'google' ? 'Entra por Google (calendario JaviePhone)' : `Atajo · ${e.iphone.hace}`) : 'Sin conectar', e.iphone ? true : false, '/iphone')}
+        ${fila('chispa', 'Notificaciones', e.ntfy ? (e.notificaciones === 'ntfy' ? 'Por ntfy (WhatsApp queda para comandos)' : `Por ${e.notificaciones}`) : 'Solo WhatsApp (falta NTFY_TOPIC)', e.ntfy ? true : 'ojo', null)}
+        ${fila('analisis', 'Gemini (plan gratis)', `${g.total} de ${g.limite} consultas hoy · ${e.mensajesEnEspera ?? 0} mensajes esperan el próximo resumen`, g.total < g.limite * 0.9 ? true : 'ojo', null)}
       </div>
-      <div class="tarjeta glass lista" style="margin-top:10px">
+      <span class="eyebrow">Acciones</span>
+      <div class="tarjeta glass lista" style="margin-top:8px">
         <a href="#" data-resumen>${ic('chispa')}<span>Armar un resumen ahora</span>${ic('derecha', 'cv')}</a>
-        <a href="/reportes">${ic('documento')}<span>Resúmenes anteriores</span>${ic('derecha', 'cv')}</a>
+        <a href="/reportes">${ic('documento')}<span>Resúmenes anteriores${e.ultimoResumen ? `<br><small style="font-weight:500;color:var(--g500)">último ${esc(e.ultimoResumen)}</small>` : ''}</span>${ic('derecha', 'cv')}</a>
         <a href="/configurar">${ic('grupos')}<span>Grupos, intereses y nombre</span>${ic('derecha', 'cv')}</a>
+        <a href="/panel">${ic('ajustes')}<span>Panel completo</span>${ic('derecha', 'cv')}</a>
       </div>`);
   }
 
@@ -712,6 +724,7 @@ function cliente(ICONOS) {
     if (t.dataset.modo) { estado.modoAsist = t.dataset.modo; return hojaAsistente(); }
     if (t.dataset.sug) { const i = $('#hoja input[name=t]'); i.value = t.dataset.sug; i.focus(); return; }
     if ('recargar' in t.dataset) { invalidar(); estado.cumples = null; t.querySelector('svg').animate?.([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 600 }); return ir(estado.vista, true); }
+    if ('nada' in t.dataset) { ev.preventDefault(); return; }
     if ('ajustes' in t.dataset) return hojaAjustes();
     if ('nuevoCumple' in t.dataset) return hojaNuevoCumple();
     if ('resumen' in t.dataset) { ev.preventDefault(); cerrarHoja(); await api('resumen', {}); return toast('Armando el resumen: llega en un par de minutos'); }

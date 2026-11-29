@@ -920,13 +920,13 @@ let ultimoEnvioLink = 0;
 async function enviarLinkPanel() {
   if (!clavePanel || Date.now() - ultimoEnvioLink < 10 * 60 * 1000) return 'espera';
   ultimoEnvioLink = Date.now();
-  const texto = `🔑 *Tu acceso al panel de BotWP*\n${linkPanel('/')}\n\n_Abrilo desde el teléfono o la compu que vas a usar: queda guardado por un año._`;
+  const texto = `🔑 *Tu acceso a la app de BotWP*\n${linkPanel('/app')}\n\n_Abrila en Safari desde el teléfono que vas a usar (queda guardada por un año) y, si querés, Compartir → «Agregar a inicio»._`;
   let porWhatsApp = false;
   if (estaConectado()) {
     try { porWhatsApp = await enviarTextoLibre(texto); } catch (err) { console.error(`[Panel] No se pudo mandar el link por WhatsApp:`, err.message); }
   }
   // ntfy solo como respaldo, cuando WhatsApp no está disponible.
-  if (!porWhatsApp) postNtfy('Acceso al panel de BotWP', texto.replace(/[*_]/g, ''), { prioridad: 'high', click: linkPanel('/') });
+  if (!porWhatsApp) postNtfy('Acceso a la app de BotWP', texto.replace(/[*_]/g, ''), { prioridad: 'high', click: linkPanel('/app') });
   console.log(`[Panel] Link de acceso enviado por ${porWhatsApp ? 'WhatsApp' : 'ntfy'}`);
   return 'enviado';
 }
@@ -961,7 +961,7 @@ async function estadoPanel() {
     nPendientes: abiertos.filter((p) => p.tipo !== 'evento').length,
     nCumplesSinMarcar: cumples.filter((c) => c.interesa == null).length,
     google: google?.ts ? haceCuantoCorto(google.ts) : null,
-    iphone: iphone?.ts ? haceCuantoCorto(iphone.ts) : null,
+    iphone: iphone?.ts ? haceCuantoCorto(iphone.ts) : google?.ts ? 'vía Google' : null,
     nombre: (config.nombre_dueno || '').trim(),
     conexion: estadoWA === 'conectado' ? 'conectado' : estadoWA === 'standby' ? 'standby' : 'reconectando',
     ultimoDigest: ultimo ? {
@@ -1074,6 +1074,24 @@ async function manejarApi(ruta, metodo, req, res, url) {
     try { cuerpo = JSON.parse((await leerCuerpo(req, 64 * 1024)) || '{}'); } catch { return responderJSON(res, { ok: false, error: 'JSON inválido' }, 400); }
   }
   if (ruta === '/api/hoy' && metodo === 'GET') return responderJSON(res, await datosHoy());
+
+  // Estado de las conexiones para Ajustes de la app.
+  if (ruta === '/api/estado' && metodo === 'GET') {
+    const [ultimo, enEspera, google, iphone] = await Promise.all([ultimoReporte('digest'), contarPendientes(), obtenerAjuste('google_ultima'), obtenerAjuste('iphone_ultima')]);
+    const ahora = Math.floor(Date.now() / 1000);
+    const horasGoogle = google?.ts ? (ahora - Number(google.ts)) / 3600 : null;
+    return responderJSON(res, {
+      whatsapp: estadoWA === 'conectado' ? 'conectado' : estadoWA === 'standby' ? 'en pausa' : estadoWA,
+      ultimoResumen: ultimo ? haceCuantoCorto(ultimo.creado_en) : null,
+      proximoResumen: proximoDigest(),
+      mensajesEnEspera: enEspera,
+      gemini: usoGemini(),
+      google: google?.ts ? { hace: haceCuantoCorto(google.ts), atrasado: horasGoogle > 14 } : null,
+      iphone: iphone?.ts ? { via: 'atajo', hace: haceCuantoCorto(iphone.ts) } : google?.ts ? { via: 'google' } : null,
+      notificaciones: canalResumen(),
+      ntfy: Boolean(process.env.NTFY_TOPIC),
+    });
+  }
 
   if (ruta === '/api/pendientes' && metodo === 'GET') {
     const [abiertos, cerrados] = await Promise.all([obtenerPendientes(), obtenerPendientesCerrados(14, 30)]);
@@ -1291,7 +1309,13 @@ function iniciarServidor() {
         return;
       }
 
+      // La app es la entrada principal; el panel completo vive en /panel.
       if (ruta === '/' && metodo === 'GET') {
+        redirigir(res, '/app');
+        return;
+      }
+
+      if (ruta === '/panel' && metodo === 'GET') {
         enviarHTML(res, panel.paginaInicio(await estadoPanel()));
         return;
       }
