@@ -360,6 +360,7 @@ select.campo{-webkit-appearance:none;appearance:none;background-image:linear-gra
 input,select,textarea,.campo,.buscar input{font-size:16px}
 .conf-cumple{display:flex;flex-direction:column;gap:6px;padding:10px 0 2px;border-top:1px solid var(--hairline);margin-top:10px}
 .conf-cumple span{font-weight:650}.conf-cumple .opts{display:flex;flex-wrap:wrap;gap:6px}
+.mini.neutro{background:var(--g100);color:var(--g600)}
 .toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);transform:translate(-50%,16px);opacity:0;z-index:70;border-radius:14px;padding:10px 14px;display:flex;gap:14px;align-items:center;font-size:13.5px;font-weight:550;transition:all .25s;pointer-events:none;background:#1f2328;color:#f3f1ec;box-shadow:var(--shadow-lift);max-width:92vw}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 body.con-sel .toast{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 136px)}
@@ -832,7 +833,7 @@ function cliente(ICONOS) {
       const recuperar = ocultosEnChats ? `<div class="aviso-card glass"><b>⭐ ${plural(ocultosEnChats, 'cumpleaños que ocultaste aparece', 'cumpleaños que ocultaste aparecen')} en tus chats</b>Puede que los hayas ocultado de un saque con la limpieza. Revisalos de a uno: no cambio nada sin que lo decidas.<button class="boton suave" data-revisar-ocultos>${ic('cumples')} Revisarlos</button></div>` : '';
       const confl = d.conflictos || [];
       const conflictos = confl.length ? `<div class="aviso-card glass"><b>🔎 ${plural(confl.length, 'persona aparece', 'personas aparecen')} con fechas distintas</b>Elegí la fecha correcta y unifico el resto. Si una viene de Contactos o del iPhone, suele ser la buena.
-        ${confl.map((c) => `<div class="conf-cumple"><span>${esc(c.nombre)}</span><div class="opts">${c.opciones.map((o) => `<button class="mini" data-elegir="${o.id}" data-otros="${c.ids.join(',')}">${o.dia}/${o.mes} · ${esc(FUENTE[o.fuente] || o.fuente)}</button>`).join('')}</div></div>`).join('')}</div>` : '';
+        ${confl.map((c) => `<div class="conf-cumple"><span>${esc(c.nombre)}</span><div class="opts">${c.opciones.map((o) => `<button class="mini" data-elegir="${o.id}" data-otros="${c.ids.join(',')}">${o.dia}/${o.mes} · ${esc(FUENTE[o.fuente] || o.fuente)}</button>`).join('')}<button class="mini neutro" data-distintos="${c.ids.join(',')}">Son personas distintas</button></div></div>`).join('')}</div>` : '';
       return `${hero}${conflictos}${recuperar}${estado.filtroC === 'sin' ? cta + limpiar : ''}${seg}
       <div class="barra-busca"><label class="buscar glass">${ic('buscar')}<input data-buscar="c" placeholder="Buscar por nombre" value="${esc(estado.busq.c)}"></label><button class="orden glass" data-orden>${ic('orden')}${estado.cOrden === 'az' ? 'A–Z' : 'Fecha'}</button></div>
       ${chips}
@@ -1313,6 +1314,11 @@ function cliente(ICONOS) {
     if (t.dataset.elegir) {
       const r = await api('cumples', { accion: 'elegir', id: Number(t.dataset.elegir), otros: t.dataset.otros.split(',').map(Number) }).catch(() => ({}));
       toast(r.ok ? 'Listo: quedó una sola fecha' : 'No se pudo');
+      return refrescar();
+    }
+    if (t.dataset.distintos) {
+      const r = await api('cumples', { accion: 'distintos', ids: t.dataset.distintos.split(',').map(Number) }).catch(() => ({}));
+      toast(r.ok ? 'Listo: quedan como personas distintas' : 'No se pudo');
       return refrescar();
     }
     if ('revisarOcultos' in t.dataset) return abrirRevisar((c) => c.interesa === 0 && c.sugerido);

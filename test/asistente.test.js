@@ -207,3 +207,12 @@ test('auditarCumples: misma persona en varias fechas, manda el calendario', () =
   assert.equal(r.conflictos[0].opciones.length, 2);
   assert.ok(r.unificar.some((u) => u.queda === 8 && u.duplicados[0] === 9), 'misma fecha ±1 de WhatsApp: se unifican');
 });
+
+test('mismaPersonaCumple: iniciales y apellidos pegados', () => {
+  const p = (n) => n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z ]/g, ' ').split(' ').filter(Boolean);
+  assert.equal(a.mismaPersonaCumple(p('Juan J. Gomez Vargas'), p('Juan Jesús Gómez')), true);
+  assert.equal(a.mismaPersonaCumple(p('Javier De Jesus Ortizrestrepo'), p('Javier De Jesus Ortiz Restrepo')), true);
+  assert.equal(a.mismaPersonaCumple(p('Juan J.'), p('Juan Jesús Gómez')), false, 'nombre + inicial sola no alcanza');
+  assert.equal(a.mismaPersonaCumple(p('Javier Gomez Vargas'), p('Juan J. Gomez Vargas')), false, 'otro nombre de pila');
+  assert.equal(a.mismaPersonaCumple(p('Jesús'), p('Jesús Villa')), false);
+});

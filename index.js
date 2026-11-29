@@ -603,7 +603,7 @@ async function sugerirCumplesDeChats() {
  * casos dudosos para que JO elija en la app.
  */
 async function auditarCumplesGuardados() {
-  const { unificar, conflictos } = asistente.auditarCumples(await obtenerCumples());
+  const { unificar, conflictos } = asistente.auditarCumples(await obtenerCumples(), { separados: (await obtenerAjuste('cumples_distintos')) || [] });
   let n = 0;
   for (const u of unificar) n += await unificarCumples(u.queda, u.duplicados);
   if (n || conflictos.length) {
@@ -1561,8 +1561,9 @@ async function manejarApi(ruta, metodo, req, res, url) {
   }
 
   if (ruta === '/api/cumples' && metodo === 'GET') {
-    const todos = (await obtenerCumples()).filter((c) => !esMiCumple(c));
-    return responderJSON(res, { cumples: todos.map((c) => cumpleParaApp(c, hoy)).sort((a, b) => a.dias - b.dias), conflictos: asistente.auditarCumples(todos).conflictos });
+    const [lista, separados] = await Promise.all([obtenerCumples(), obtenerAjuste('cumples_distintos')]);
+    const todos = lista.filter((c) => !esMiCumple(c));
+    return responderJSON(res, { cumples: todos.map((c) => cumpleParaApp(c, hoy)).sort((a, b) => a.dias - b.dias), conflictos: asistente.auditarCumples(todos, { separados: separados || [] }).conflictos });
   }
   if (ruta === '/api/cumples' && metodo === 'POST') {
     if (['si', 'no', 'nada'].includes(cuerpo.accion)) {
@@ -1573,6 +1574,13 @@ async function manejarApi(ruta, metodo, req, res, url) {
     if (cuerpo.accion === 'elegir') {
       const otros = (cuerpo.otros || []).map(Number).filter((n) => n && n !== Number(cuerpo.id));
       return responderJSON(res, { ok: (await unificarCumples(cuerpo.id, otros)) > 0 });
+    }
+    // «Son personas distintas» (mismo nombre, otra persona): no se juntan más.
+    if (cuerpo.accion === 'distintos') {
+      const ids = (cuerpo.ids || []).map(Number).filter((n) => n > 0);
+      if (ids.length < 2) return responderJSON(res, { ok: false, error: 'faltan ids' }, 400);
+      const prev = (await obtenerAjuste('cumples_distintos')) || [];
+      return responderJSON(res, { ok: await guardarAjuste('cumples_distintos', [...prev, ids].slice(-200)) });
     }
     if (cuerpo.accion === 'ideas') {
       return responderJSON(res, { ok: await guardarIdeasCumple(cuerpo.id, cuerpo.texto) });
