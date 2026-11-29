@@ -343,6 +343,7 @@ function parsearComando(texto, hoy = hoyISO()) {
   if (/^cumples?$/.test(t)) return { tipo: 'cumples' };
   if (/^(resumen|resumi|resumime)$/.test(t)) return { tipo: 'resumen' };
   if (/^(app|panel|link|aplicacion)$/.test(t)) return { tipo: 'app' };
+  if (/^(semana|mi semana|la semana)$/.test(t)) return { tipo: 'semana' };
 
   let m;
   if ((m = /^(listo|lista|hecho|hecha|ya esta|resuelto|resuelta|ok|cerrar|cerra|pagado|pague)\s*#?([\d\s,y#]+)$/.exec(t))) {
@@ -393,6 +394,7 @@ function textoAyuda() {
     '• *recordame el jueves llamar al plomero*',
     '• *pendientes* — te mando la lista',
     '• *cumples* — próximos cumpleaños',
+    '• *semana* — lo que viene en los próximos 7 días',
     '• *cumple sí 12* / *cumple no 12* — marcar si te importa',
     '• *cumple Martín 14/3* — agregar uno',
     '• *resumen* — un resumen ahora',
@@ -463,7 +465,27 @@ function formatearBrief({ nombre = '', etiqueta = '', titular = '', pendientes =
   return out.join('\n').trim();
 }
 
+// Palabras que no alcanzan para decir que dos eventos hablan de lo mismo.
+const GENERICAS = new Set(['pagar', 'pago', 'factura', 'vence', 'vencimiento', 'turno', 'reunion', 'cumple', 'cumpleanos', 'evento', 'llamar', 'comprar', 'para', 'con', 'del', 'las', 'los', 'una', 'que', 'por', 'hoy', 'manana', 'recordatorio', 'cita', 'resumen', 'cuota']);
+function palabrasClave(t) {
+  return new Set(normalizarNombre(t).split(' ').filter((w) => w.length >= 4 && !GENERICAS.has(w)));
+}
+/** true si dos títulos comparten una palabra significativa («Pagar factura Edenor» / «Edenor vence»). */
+function mismoAsunto(a, b) {
+  const B = palabrasClave(b);
+  for (const w of palabrasClave(a)) if (B.has(w)) return true;
+  return false;
+}
+
+/** Texto para saludar por WhatsApp con el nombre de pila. */
+function textoSaludo(nombre) {
+  const pila = String(nombre || '').replace(/\(.*?\)/g, ' ').trim().split(/\s+/)[0] || '';
+  return `¡Feliz cumple${pila ? `, ${pila}` : ''}! 🎂 Que pases un día hermoso. Un abrazo grande.`;
+}
+
 module.exports = {
+  mismoAsunto,
+  textoSaludo,
   TZ, SEPARADOR, hoyISO, sinAcentos, normalizarNombre, recortar, claveTema, sumarDias, diasEntre,
   fechaDesdeTexto, fechaCorta, urgencia, proximoCumple, cumpleConocido, mismaFechaAnual, seccionCumples,
   ordenarPendientes, lineaPendiente, seccionPendientes, seccionAgenda, parsearComando, textoAyuda,

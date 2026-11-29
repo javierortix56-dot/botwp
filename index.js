@@ -585,7 +585,19 @@ function eventosAgenda(abiertos, agendaGoogle, ocultos = new Set()) {
     ...abiertos.filter((p) => p.tipo === 'evento' && p.fecha_limite).map((p) => ({ titulo: p.titulo, fecha: p.fecha_limite, origen: p.origen })),
     ...agendaGoogle.map((e) => ({ titulo: e.titulo, fecha: e.inicio, origen: e.lugar ? `📆 ${e.lugar}` : e.fuente === 'iphone' ? '📱 Calendario' : '📆 Calendar' })),
   ];
-  return todos.filter((e) => !ocultos.has(claveEvento(e.fecha, e.titulo)));
+  // Un mismo asunto puede llegar por dos lados (el mail de Edenor y el evento
+  // del calendario): se deja uno solo por día. Y si ya es un pago o una acción
+  // de Gmail con esa fecha, el evento del calendario sobra: está en pendientes.
+  const pagos = abiertos.filter((p) => p.tipo !== 'evento' && p.fuente === 'gmail' && p.fecha_limite);
+  const dia = (f) => String(f || '').slice(0, 10);
+  const quedan = [];
+  for (const e of todos) {
+    if (ocultos.has(claveEvento(e.fecha, e.titulo))) continue;
+    if (quedan.some((q) => dia(q.fecha) === dia(e.fecha) && asistente.mismoAsunto(q.titulo, e.titulo))) continue;
+    if (pagos.some((p) => dia(p.fecha_limite) === dia(e.fecha) && asistente.mismoAsunto(p.titulo, e.titulo))) continue;
+    quedan.push(e);
+  }
+  return quedan;
 }
 
 /**
@@ -649,7 +661,7 @@ async function avisarCumplesDeHoy() {
   const ya = avisados?.dia === hoy ? new Set(avisados.ids || []) : new Set();
   const deHoy = cumples.filter((c) => Number(c.interesa) === 1 && asistente.proximoCumple(Number(c.dia), Number(c.mes), hoy).dias === 0 && !ya.has(Number(c.id)));
   for (const c of deHoy) {
-    const wa = linkWhatsApp(c.nombre, contactos);
+    const wa = linkWhatsApp(c.nombre, contactos, asistente.textoSaludo(c.nombre));
     const edad = c.anio && Number(c.anio) > 1900 ? ` (cumple ${Number(hoy.slice(0, 4)) - Number(c.anio)})` : '';
     postNtfy(`🎂 Hoy cumple ${c.nombre}${edad}`, wa ? 'Tocá «Saludar» para escribirle por WhatsApp.' : 'No te olvides de saludar.', {
       prioridad: 'default', tags: ['birthday'], click: wa || `${urlPublica()}/app#cumples`,
@@ -661,6 +673,36 @@ async function avisarCumplesDeHoy() {
     await guardarAjuste('cumples_avisados', { dia: hoy, ids: [...ya] });
     console.log(`[Cumples] Avisé ${deHoy.length} cumpleaños de hoy por ntfy`);
   }
+}
+
+/**
+ * Domingo a la noche: una push con la semana que viene (eventos, vencimientos y
+ * cumpleaños marcados), una sola vez por domingo.
+ */
+async function avisarSemana({ forzar = false } = {}) {
+  const hoy = asistente.hoyISO();
+  const domingo = new Date(`${hoy}T12:00:00Z`).getUTCDay() === 0;
+  if (!forzar && (!domingo || horaActual() < 17)) return null;
+  if (!forzar && (await obtenerAjuste('semana_avisada')) === hoy) return null;
+  const [abiertos, agendaG, cumples, ocultos] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples(), obtenerEventosOcultos()]);
+  const desde = asistente.sumarDias(hoy, 1);
+  const hasta = asistente.sumarDias(hoy, 7);
+  const dias = new Map();
+  const poner = (iso, linea) => { if (!dias.has(iso)) dias.set(iso, []); dias.get(iso).push(linea); };
+  for (const e of agendaParaApp(abiertos, agendaG, ocultos, hoy, 7)) if (e.dia >= desde) poner(e.dia, `${e.hora ? e.hora + ' ' : ''}${e.titulo}`);
+  for (const p of abiertos) {
+    const f = String(p.fecha_limite || '').slice(0, 10);
+    if (p.tipo !== 'evento' && f >= desde && f <= hasta) poner(f, `${p.tipo === 'pago' ? '💰 ' : '☑️ '}${p.titulo}`);
+  }
+  for (const c of cumples.filter((x) => Number(x.interesa) === 1 && !esMiCumple(x)).map((x) => cumpleParaApp(x, hoy))) {
+    if (c.dias >= 1 && c.dias <= 7) poner(asistente.sumarDias(hoy, c.dias), `🎂 ${c.nombre}`);
+  }
+  const lineas = [...dias.keys()].sort().map((iso) => `${asistente.fechaCorta(iso)}: ${dias.get(iso).slice(0, 3).join(' · ')}${dias.get(iso).length > 3 ? ` (+${dias.get(iso).length - 3})` : ''}`);
+  const texto = lineas.length ? lineas.join('\n') : 'Semana tranquila: sin eventos, vencimientos ni cumpleaños marcados.';
+  postNtfy('📅 Tu semana', texto, { tags: ['calendar'], click: `${urlPublica()}/app#pendientes`, acciones: [{ etiqueta: 'Ver agenda', url: `${urlPublica()}/app#pendientes` }] });
+  await guardarAjuste('semana_avisada', hoy);
+  console.log(`[Semana] Avisé la semana que viene (${lineas.length} días con algo)`);
+  return texto;
 }
 
 // ── Comandos desde tu chat de WhatsApp ──────────────────────────────────────
@@ -680,6 +722,8 @@ async function aplicarComando(c) {
       const s = asistente.seccionCumples((await obtenerCumples()).filter((c) => !esMiCumple(c)), { hoy, dias: 30, maxSinMarcar: 15 });
       return s || '🎂 No hay cumpleaños en los próximos 30 días. Podés agregar uno: *cumple Martín 14/3*.';
     }
+    case 'semana':
+      return `📅 *Tu semana*\n${await avisarSemana({ forzar: true })}`;
     case 'app':
       return `📱 *Tu app:* ${linkPanel('/app')}\n_Abrila en Safari → Compartir → «Agregar a inicio» y queda como una app más._`;
     case 'resumen':
@@ -1113,7 +1157,7 @@ function cumpleParaApp(c, hoy) {
  * Link wa.me para escribirle a alguien por su nombre, si figura en tus contactos
  * de WhatsApp con número (no LID). null si no hay una coincidencia clara.
  */
-function linkWhatsApp(nombre, contactos) {
+function linkWhatsApp(nombre, contactos, texto) {
   const n = asistente.normalizarNombre(nombre);
   if (!n || !contactos) return null;
   const hallados = [];
@@ -1122,7 +1166,8 @@ function linkWhatsApp(nombre, contactos) {
     const k = asistente.normalizarNombre(nom);
     if (k && (k === n || (k.includes(' ') && n.includes(k)) || (n.includes(' ') && k.includes(n)))) hallados.push(jid);
   }
-  return hallados.length === 1 ? `https://wa.me/${hallados[0].split('@')[0]}` : null;
+  if (hallados.length !== 1) return null;
+  return `https://wa.me/${hallados[0].split('@')[0]}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`;
 }
 
 /** Agenda (WhatsApp, Gmail, Calendar e iPhone) de hoy a `dias` días, sin repetidos ni ocultos. */
@@ -1151,7 +1196,7 @@ async function datosHoy() {
   const lista = cumples.filter((c) => !esMiCumple(c)).map((c) => cumpleParaApp(c, hoy));
   // Para los cumpleaños de esta semana, un link para saludar por WhatsApp si la
   // persona está en tus contactos.
-  for (const c of lista) if (c.dias <= 7) c.wa = linkWhatsApp(c.nombre, contactos);
+  for (const c of lista) if (c.dias <= 7) c.wa = linkWhatsApp(c.nombre, contactos, asistente.textoSaludo(c.nombre));
   const h = horaActual();
   return {
     nombre: (config.nombre_dueno || '').trim(),
@@ -1832,6 +1877,7 @@ async function generarDigest(etiqueta) {
       await vencerPendientes(asistente.hoyISO()).catch(() => 0);
 
       await avisarCumplesDeHoy().catch((err) => console.error(`[Cumples] Error avisando:`, err.message));
+      await avisarSemana().catch((err) => console.error(`[Semana] Error avisando:`, err.message));
 
       const nuevos = todos.filter((m) => !m.solo_contexto).length;
       const gem = usoGemini();

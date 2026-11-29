@@ -514,7 +514,7 @@ test('Chats y mails, ocultar eventos, acciones masivas, limpieza de cumpleaños 
   await digest();
   assert.ok(!capturas.ntfy.some((n) => /Hoy cumple Mamá/.test(Buffer.from(n.headers.Title.slice(10, -2), 'base64').toString())), 'no repite el aviso el mismo día');
   const hoy2 = JSON.parse((await llamar('/api/hoy')).body);
-  assert.equal(hoy2.cumples.importan.find((c) => c.nombre === 'Mamá').wa, 'https://wa.me/5491177770000', 'la tarjeta tiene botón Saludar');
+  assert.match(hoy2.cumples.importan.find((c) => c.nombre === 'Mamá').wa, /^https:\/\/wa\.me\/5491177770000\?text=%C2%A1Feliz%20cumple%2C%20Mam%C3%A1!/, 'la tarjeta tiene Saludar con el mensaje armado');
 });
 
 test('Pendientes trae la agenda de 30 días y el origen; tu propio cumpleaños no aparece para marcar', async () => {
@@ -527,6 +527,18 @@ test('Pendientes trae la agenda de 30 días y el origen; tu propio cumpleaños n
   const c = JSON.parse((await llamar('/api/cumples')).body);
   assert.ok(!c.cumples.some((x) => x.nombre === 'Yo Mismo'));
   cfgEnUso.nombre_completo = yo;
+});
+
+test('Agenda sin duplicados: el evento del calendario que repite un pago de Gmail no aparece dos veces', async () => {
+  const dia = new Date(Date.now() + 3 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+  await db.guardarPendiente({ clave: 'gm:edenor', tipo: 'pago', titulo: 'Pagar factura Edenor', origen: '📧 Edenor', fuente: 'gmail', fecha_limite: dia });
+  await llamar('/ingesta', 'POST', JSON.stringify({ agenda: [{ id: 'ed', titulo: 'Edenor vence', inicio: dia, todo_el_dia: true }, { id: 'na', titulo: 'Natación Helena', inicio: `${dia} 17:00`, todo_el_dia: false }] }), { cookie: null, headers: { 'x-clave': 'clave-de-prueba' } });
+  const p = JSON.parse((await llamar('/api/pendientes')).body);
+  assert.ok(!p.agenda.some((e) => /Edenor/.test(e.titulo)), 'el evento de Edenor queda como pendiente, no repetido en la agenda');
+  assert.ok(p.agenda.some((e) => /Natación/.test(e.titulo)), 'lo que no se repite sigue');
+  const semana = await comando('semana');
+  assert.match(semana, /Tu semana/);
+  assert.match(semana, /💰 Pagar factura Edenor/);
 });
 
 test('/reporte muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {

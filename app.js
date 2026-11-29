@@ -603,6 +603,10 @@ function cliente(ICONOS) {
       const meta = Math.max(s.cerrados + d.pendientes.length, 1);
       const pct = Math.round((s.cerrados / meta) * 100);
       const cumples = [...d.cumples.importan, ...d.cumples.sinMarcar];
+      // Si hoy cumple alguien que te importa, va primero: es lo único que no se puede dejar para mañana.
+      const cumpleHoy = d.cumples.importan.some((c) => c.dias === 0);
+      const seccionCumples = cumples.length ? `<div class="seccion"><span class="eyebrow">${cumpleHoy ? 'Hoy cumple' : 'Cumpleaños'}</span>${d.cumples.totalSinMarcar ? `<a href="#cumples" data-ir-revisar>Revisar ${d.cumples.totalSinMarcar} →</a>` : '<a href="#cumples">Ver todos</a>'}</div>
+      <div class="carrusel">${d.cumples.importan.map((c) => cumpleCard(c, false)).join('')}${d.cumples.sinMarcar.map((c) => cumpleCard(c, true)).join('')}</div>` : '';
       return `
       <section class="hero brand">
         <div class="eyebrow">Para resolver</div>
@@ -619,14 +623,14 @@ function cliente(ICONOS) {
         <div class="pie"><span>Esta semana cerraste ${s.cerrados}</span><span>${pct}%</span></div>
       </section>
 
+      ${cumpleHoy ? seccionCumples : ''}
       <div class="seccion"><span class="eyebrow">Lo más urgente</span><a href="#pendientes">Ver todo</a></div>
       <div class="tarjeta glass">${listaP(d.pendientes.slice(0, 6), 'Nada pendiente. Disfrutá el día.')}</div>
 
       <div class="seccion"><span class="eyebrow">Próximos 7 días</span></div>
       <div class="tarjeta glass agenda">${agendaHTML(d.agenda)}</div>
 
-      ${cumples.length ? `<div class="seccion"><span class="eyebrow">Cumpleaños</span>${d.cumples.totalSinMarcar ? `<a href="#cumples" data-ir-revisar>Revisar ${d.cumples.totalSinMarcar} →</a>` : '<a href="#cumples">Ver todos</a>'}</div>
-      <div class="carrusel">${d.cumples.importan.map((c) => cumpleCard(c, false)).join('')}${d.cumples.sinMarcar.map((c) => cumpleCard(c, true)).join('')}</div>` : ''}
+      ${cumpleHoy ? '' : seccionCumples}
 
       <div class="seccion"><span class="eyebrow">De qué se habló</span><a href="#chats">Ver chats y mails</a></div>
       ${d.grupos ? `<div class="tarjeta glass html">${d.grupos.replace(/\n/g, '<br>')}</div>` : '<div class="tarjeta glass"><div class="vacio">El resumen de tus grupos aparece después del próximo resumen automático. Mientras, mirá la pestaña Chats.</div></div>'}
