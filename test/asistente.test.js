@@ -154,3 +154,34 @@ test('mismoAsunto y textoSaludo', () => {
   assert.equal(a.mismoAsunto('Pagar factura', 'Factura Metrogas'), false);
   assert.equal(a.textoSaludo('Juan Ignacio (Facebook)'), '¡Feliz cumple, Juan! 🎂 Que pases un día hermoso. Un abrazo grande.');
 });
+
+test('vencimientosRecurrentes: avisa lo que llega todos los meses y este mes todavía no', () => {
+  const hist = [
+    { tipo: 'pago', origen: '📧 Edenor', fecha_limite: '2026-09-02' },
+    { tipo: 'pago', origen: '📧 Edenor', fecha_limite: '2026-10-01' },
+    { tipo: 'pago', origen: '📧 Visa', fecha_limite: '2026-10-20' },
+    { tipo: 'pago', origen: '📧 Metrogas', fecha_limite: '2026-10-03' },
+    { tipo: 'pago', origen: '📧 Metrogas', fecha_limite: '2026-11-03' },
+  ];
+  const r = a.vencimientosRecurrentes(hist, '2026-11-29');
+  assert.deepEqual(r, []);
+  const r2 = a.vencimientosRecurrentes(hist, '2026-12-28');
+  assert.deepEqual(r2, [], 'el 2 de enero todavía está lejos del 28 de diciembre');
+  const r3 = a.vencimientosRecurrentes([...hist, { tipo: 'pago', origen: '📧 Edenor', fecha_limite: '2026-11-02' }], '2026-12-29');
+  assert.deepEqual(r3, []);
+  const r4 = a.vencimientosRecurrentes(hist, '2026-11-28');
+  assert.deepEqual(r4.map((x) => x.nombre), [], 'Edenor vence el 1-2: no está dentro de 5 días del 28 sin cruzar mes');
+  const r5 = a.vencimientosRecurrentes(hist.filter((p) => p.origen !== '📧 Metrogas'), '2026-11-29');
+  assert.deepEqual(r5, []);
+  const r6 = a.vencimientosRecurrentes([{ tipo: 'pago', origen: 'Club', fecha_limite: '2026-09-10' }, { tipo: 'pago', origen: 'Club', fecha_limite: '2026-10-10' }], '2026-11-07');
+  assert.deepEqual(r6, [{ nombre: 'Club', dia: 10, cuando: 'en 3 días' }]);
+  assert.deepEqual(a.vencimientosRecurrentes([{ tipo: 'pago', origen: 'Club', fecha_limite: '2026-10-10' }], '2026-11-07'), [], 'con un solo mes no alcanza');
+});
+
+test('linkGoogleCalendar', () => {
+  const l = a.linkGoogleCalendar({ titulo: 'Asado', dia: '2026-11-30', hora: '13:00', detalle: '«llevo carbón»' });
+  assert.match(l, /dates=20261130T130000%2F20261130T150000/);
+  assert.match(l, /ctz=America%2FArgentina%2FBuenos_Aires/);
+  assert.match(a.linkGoogleCalendar({ titulo: 'Acto', dia: '2026-12-31', hora: '' }), /dates=20261231%2F20270101/);
+  assert.equal(a.linkGoogleCalendar({ titulo: 'x', dia: 'mañana' }), null);
+});

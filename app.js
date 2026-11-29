@@ -98,15 +98,15 @@ main{max-width:560px;margin:0 auto;padding:max(2.6rem,env(safe-area-inset-top)) 
 .fila:first-child{border-top:none}
 .fila:active{background:var(--hairline)}
 .fila.sale{opacity:0;transform:translateX(24px)}
-.check{width:26px;height:26px;border-radius:50%;border:2px solid var(--g300);flex:none;display:grid;place-items:center;background:none;cursor:pointer;color:transparent;transition:all .18s;position:relative}
+.check{width:30px;height:30px;border-radius:50%;border:2px solid var(--g300);flex:none;display:grid;place-items:center;background:none;cursor:pointer;color:transparent;transition:all .18s;position:relative}
 .check::after{content:"";position:absolute;inset:-9px}
-.check svg{width:14px;height:14px;stroke-width:3}
+.check svg{width:15px;height:15px;stroke-width:2.8}
 .check.ok{background:var(--ok);border-color:var(--ok);color:#fff;transform:scale(1.08)}
 .check.marca{color:var(--g400);border-width:1.5px}
-.check.marca svg{width:15px;height:15px;stroke-width:2.2}
+.check.marca svg{width:15px;height:15px;stroke-width:2.2;margin:0}
 .ico{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none}
-.ico svg{width:17px;height:17px}
-.t-accion{background:var(--bad-t);color:var(--bad)}.t-pago{background:var(--warn-t);color:var(--warn)}.t-responder{background:var(--info-t);color:var(--info)}
+.ico svg{width:18px;height:18px}
+.t-accion{background:var(--bad-t);color:var(--bad)}.t-pago{background:var(--warn-t);color:var(--warn)}.t-responder{background:var(--info-t);color:var(--info)}.t-espera{background:var(--warn-t);color:var(--warn)}
 .t-mail{background:var(--info-t);color:var(--primary)}.t-recordatorio{background:var(--ok-t);color:var(--ok)}.t-evento{background:var(--g100);color:var(--g600)}
 .cuerpo{flex:1;min-width:0}
 .tit{font-weight:600;font-size:14.5px;line-height:1.35;overflow-wrap:anywhere}
@@ -137,7 +137,7 @@ main{max-width:560px;margin:0 auto;padding:max(2.6rem,env(safe-area-inset-top)) 
 .acc .no{background:var(--g100);color:var(--g500)}
 .acc .wa{grid-column:1/-1;background:var(--ok-t);color:var(--ok)}
 .acc .aviso-ok{grid-column:1/-1;display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--warn)}
-.acc .aviso-ok svg{width:13px;height:13px}
+.acc .aviso-ok svg{width:14px;height:14px}
 .cumple-card.hoy .acc .wa{background:rgba(255,255,255,.16);color:#fff}
 
 .html{padding:14px 16px;line-height:1.55;font-size:14px;overflow-wrap:anywhere}
@@ -181,10 +181,10 @@ svg.chart text{font-size:10px;fill:var(--g500);font-family:inherit}
 .boton.ok{background:var(--ok);color:#fff}
 .boton:active{transform:scale(.97)}
 
-.dock{position:fixed;left:0;right:0;margin:0 auto;bottom:max(12px,env(safe-area-inset-bottom));width:calc(100% - 24px);max-width:366px;z-index:40}
+.dock{position:fixed;left:0;right:0;margin:0 auto;bottom:max(12px,env(safe-area-inset-bottom));width:calc(100% - 24px);max-width:366px;z-index:40;transform:translateZ(0);-webkit-backface-visibility:hidden;backface-visibility:hidden}
 .dock .in{border-radius:24px;height:58px;display:flex;align-items:stretch;padding:0 4px}
 .dock a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-decoration:none;color:var(--g400);font-size:10px;font-weight:600;position:relative;transition:color .2s}
-.dock a svg{width:21px;height:21px;transition:transform .25s}
+.dock a svg{width:22px;height:22px;transition:transform .25s}
 .dock a.on{color:var(--primary)}
 .dock a.on::before{content:"";position:absolute;inset:6px 6px;border-radius:18px;background:var(--primary);opacity:.1}
 .dock a.on svg{transform:translateY(-1px) scale(1.06);stroke-width:2.3}
@@ -237,7 +237,7 @@ svg.chart text{font-size:10px;fill:var(--g500);font-family:inherit}
 .limpiar svg{width:14px;height:14px}
 .barra-busca{display:flex;gap:8px;margin-bottom:10px}.barra-busca .buscar{flex:1;margin:0;min-width:0}
 .orden{border-radius:14px;padding:0 12px;font-size:12.5px;font-weight:650;display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--fg);flex:none}
-.orden svg{width:16px;height:16px}
+.orden svg{width:14px;height:14px;stroke-width:2.2}
 .filtros{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 10px;padding:2px 16px}
 .filtros::-webkit-scrollbar{display:none}
 .filtros button{flex:none;border:1px solid var(--hairline);background:var(--glass);border-radius:999px;padding:7px 12px;font-size:12.5px;font-weight:600;color:var(--g600);cursor:pointer;display:inline-flex;gap:5px;align-items:center;transition:background .15s,color .15s}
@@ -288,7 +288,7 @@ svg.chart text{font-size:10px;fill:var(--g500);font-family:inherit}
 .dias::-webkit-scrollbar{display:none}
 .dias button{flex:none;width:52px;border:1px solid var(--hairline);background:var(--glass);border-radius:16px;padding:8px 0 7px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;color:var(--g600)}
 .dias small{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
-.dias b{font-size:18px;line-height:1;height:20px;display:grid;place-items:center}.dias b svg{width:18px;height:18px}
+.dias b{font-size:18px;line-height:1;height:20px;display:grid;place-items:center}.dias b svg{width:16px;height:16px}
 .dias .pts{display:flex;gap:2px;height:5px}.dias .pts i{width:5px;height:5px;border-radius:50%;background:var(--primary)}
 .dias button.hoy small{color:var(--bad)}
 .dias button.on{background:var(--primary);color:#fff;border-color:transparent}.dias button.on small{color:#fff}.dias button.on .pts i{background:#fff}
@@ -300,7 +300,8 @@ svg.chart text{font-size:10px;fill:var(--g500);font-family:inherit}
 .mini svg{width:14px;height:14px}
 
 /* Lectura, citas, ayuda */
-html{touch-action:manipulation}
+html{touch-action:manipulation;overscroll-behavior-y:none}
+body{overscroll-behavior-y:none}
 button,a,.fila,.ev,.tema{touch-action:manipulation}
 .lectura{display:flex;align-items:center;gap:10px;border-radius:16px;padding:9px 10px 9px 14px;margin:0 0 6px;font-size:13px;color:var(--g600)}
 .lectura .t{flex:1;min-width:0}
@@ -312,7 +313,7 @@ button,a,.fila,.ev,.tema{touch-action:manipulation}
 .cita blockquote{margin:8px 0 0;padding:10px 12px;border-left:3px solid var(--primary);background:var(--info-t);border-radius:4px 12px 12px 4px;font-size:14px;line-height:1.45}
 .cita blockquote small{display:block;margin-top:5px;color:var(--g500);font-size:12px}
 .cita .nota{font-size:12.5px;color:var(--g500);margin:8px 0 0}
-.ev .evok{margin-left:auto;align-self:center;width:30px;height:30px}
+.ev .evok{margin-left:auto;align-self:center}
 .ev.sale{opacity:0;transform:translateX(24px);transition:all .25s}
 .tema[data-cita]{cursor:pointer}
 .tema .vercita{color:var(--primary);font-size:12px;font-weight:600;white-space:nowrap}
@@ -321,9 +322,32 @@ button,a,.fila,.ev,.tema{touch-action:manipulation}
 .ayuda-card ul{margin:8px 0;padding-left:0;list-style:none;display:grid;gap:5px}
 .ayuda-card p{margin:6px 0 8px;color:var(--g600)}
 .ayuda-card .lectura{margin-top:10px}
-.fab-tip{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--fg);color:var(--bg);font-size:12px;font-weight:650;padding:6px 10px;border-radius:10px;pointer-events:none;animation:tip 2.4s ease-in-out infinite}
+.fab-tip{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--fg);color:var(--bg);font-size:12px;font-weight:650;padding:6px 10px;border-radius:10px;pointer-events:none;transition:opacity .4s}
+.fab-tip.fuera{opacity:0}
 .fab-tip::after{content:"";position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:var(--fg)}
-@keyframes tip{50%{transform:translate(-50%,-3px)}}
+
+/* Confirmar planes, regalo, búsqueda */
+.fila.conf .check.si{color:var(--ok);border-color:var(--ok)}.fila.conf .check.no{color:var(--bad)}
+.fila.conf{gap:8px}
+.regalo{font-size:13px}
+[data-cumple-abrir]{cursor:pointer}
+.lista-busq{margin:8px 0 14px;padding:4px 12px}
+.lista-busq .ev{padding:8px 0}
+.lista-busq .ev .hora{width:62px;font-size:12px}
+#resbusq{margin-top:10px}
+textarea.campo{resize:vertical;font:inherit}
+
+/* Íconos: una sola escala (14 en botones de texto, 15 en círculos, 18 en
+   fichas, 20 en el encabezado, 22 en la barra) y trazo más firme en los chicos. */
+.mini svg,.filtros svg,.limpiar svg,.selbar button svg,.cumple-card .acc svg,.acc .aviso-ok svg,.orden svg,.selbox svg{stroke-width:2.2}
+.check,.redondo,.ico{line-height:0}
+.check svg,.ico svg,.redondo svg{display:block;margin:auto}
+/* Nada más ancho que la pantalla: textos largos (links, nombres sin espacios)
+   se cortan en vez de correr la página hacia el costado. */
+html,body{overflow-x:hidden;max-width:100%}
+main{overflow-x:clip}
+.tit,.sub,.tema,.cita blockquote,.titular,.nom{overflow-wrap:anywhere}
+.seg.compacto button{min-width:0;overflow:hidden;text-overflow:ellipsis}
 
 .toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);transform:translate(-50%,16px);opacity:0;z-index:70;border-radius:14px;padding:10px 14px;display:flex;gap:14px;align-items:center;font-size:13.5px;font-weight:550;transition:all .25s;pointer-events:none;background:#1f2328;color:#f3f1ec;box-shadow:var(--shadow-lift);max-width:92vw}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
@@ -385,6 +409,7 @@ const ICONOS = {
   accion: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
   pago: '<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>',
   responder: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  espera: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22"/><path d="M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
   mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
   recordatorio: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   evento: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
@@ -431,6 +456,7 @@ function cliente(ICONOS) {
     t.innerHTML = `<span>${esc(texto)}</span>${deshacer ? '<button>Deshacer</button>' : ''}`;
     if (deshacer) t.querySelector('button').onclick = () => { t.classList.remove('on'); deshacer(); };
     t.classList.add('on');
+    $('#fabtip')?.classList.add('fuera');
     clearTimeout(tToast);
     tToast = setTimeout(() => t.classList.remove('on'), 4200);
   }
@@ -500,7 +526,7 @@ function cliente(ICONOS) {
       return `<div class="cita"><span class="eyebrow">De dónde sale</span>${l.map((c) => `<blockquote>«${esc(c.texto)}»<small>${esc(c.de || '')}${c.cuando ? ` · ${esc(c.cuando)}` : ''}</small></blockquote>`).join('')}
         ${x.fecha || x.dia ? '<p class="nota">Si el mensaje dice «mañana» o «el viernes», la fecha se calcula desde el día de ese mensaje, no desde hoy.</p>' : ''}</div>`;
     }
-    const FUENTES = { gmail: 'Sale de un mail.', manual: 'Lo anotaste vos.', sin_responder: 'Es un chat donde te escribieron y todavía no contestaste.', calendario: 'Está en tu calendario (Google o iPhone).', wa: 'Sale de WhatsApp (es de antes de que guardara la cita del mensaje).' };
+    const FUENTES = { gmail: 'Sale de un mail.', manual: 'Lo anotaste vos.', sin_responder: 'Es un chat donde te escribieron y todavía no contestaste.', esperando: 'Le escribiste vos y todavía no te contestó.', calendario: 'Está en tu calendario (Google o iPhone).', wa: 'Sale de WhatsApp (es de antes de que guardara la cita del mensaje).' };
     const f = FUENTES[x && x.fuente];
     return f ? `<div class="cita"><span class="eyebrow">De dónde sale</span><p class="nota">${f}${x.origen ? ` ${esc(x.origen)}` : ''}</p></div>` : '';
   }
@@ -512,7 +538,7 @@ function cliente(ICONOS) {
     for (const e of agenda) {
       if (e.dia !== dia) { dia = e.dia; html += `<div class="dia">${esc(e.nivel === 'hoy' ? 'Hoy' : e.nivel === 'manana' ? 'Mañana' : e.diaTexto)}</div>`; }
       if (e.clave) estado.ev[e.clave] = e;
-      html += `<div class="ev" data-ev="${esc(e.clave || '')}" data-evt="${esc(e.titulo)}" data-evc="${esc(e.cuando || '')}" data-evo="${esc(e.origen || '')}"><div class="hora">${esc(e.hora || 'Todo')}</div><div class="linea"></div><div class="cuerpo"><div class="tit">${esc(e.titulo)}</div>${e.origen ? `<div class="sub">${esc(e.origen)}${e.cita && e.cita.length ? ' · 💬' : ''}</div>` : ''}</div>${e.clave ? `<button class="check evok" data-evok="${esc(e.clave)}" aria-label="Ya está, sacarlo">${ic('check')}</button>` : ''}</div>`;
+      html += `<div class="ev" data-ev="${esc(e.clave || '')}" data-evt="${esc(e.titulo)}" data-evc="${esc(e.cuando || '')}" data-evo="${esc(e.origen || '')}"><div class="hora">${esc(e.hora || 'Todo')}</div><div class="linea"></div><div class="cuerpo"><div class="tit">${esc(e.titulo)}${e.pid && e.confirmado == null && e.fuente === 'wa' ? ' <span class="tag manana">¿va?</span>' : ''}</div>${e.origen ? `<div class="sub">${esc(e.origen)}${e.cita && e.cita.length ? ' · 💬' : ''}</div>` : ''}</div>${e.clave ? `<button class="check evok" data-evok="${esc(e.clave)}" aria-label="Ya está, sacarlo">${ic('check')}</button>` : ''}</div>`;
     }
     return html;
   }
@@ -524,7 +550,7 @@ function cliente(ICONOS) {
     const saludar = c.wa ? `<a class="wa" href="${esc(c.wa)}" target="_blank" rel="noopener">${ic('responder')} Saludar</a>` : '';
     return `<div class="cumple-card ${hoy ? 'hoy' : 'glass'}" data-c="${c.id}">
       <div class="emoji">${hoy ? '🎉' : '🎂'}</div>
-      <div class="nom">${esc(c.nombre)}</div>
+      <div class="nom" data-cumple-abrir="${c.id}">${esc(c.nombre)}</div>
       <div class="cuando">${esc(hoy ? 'hoy' : c.cuando)}${c.edad ? ` · cumple ${c.edad}` : ''}</div>
       ${fuente ? `<div class="fuente">${esc(fuente)}</div>` : ''}
       <div class="acc">${botones ? `<button class="si" data-marca="si">${ic('estrella')} Avisar</button><button class="no" data-marca="no">${ic('x')} Ocultar</button>` : ''}${saludar || (botones ? '' : `<span class="aviso-ok">${ic('estrella')} Te aviso ese día</span>`)}</div>
@@ -539,7 +565,7 @@ function cliente(ICONOS) {
       return `<div class="fila${on ? ' elegida' : ''}" data-selc="${c.id}">${selbox(on)}${tile}<div class="cuerpo"><div class="tit">${esc(c.nombre)}</div><div class="sub">${esc(sub)}</div></div></div>`;
     }
     return `<div class="fila cfila${c.interesa === 0 ? ' apagada' : ''}" data-c="${c.id}" style="cursor:default">${tile}
-      <div class="cuerpo"><div class="tit">${esc(c.nombre)}</div><div class="sub">${esc(sub)}</div></div>
+      <div class="cuerpo" data-cumple-abrir="${c.id}"><div class="tit">${esc(c.nombre)}${c.ideas ? ' <span class="regalo">🎁</span>' : ''}</div><div class="sub">${esc(sub)}</div></div>
       <button class="check marca${c.interesa === 1 ? ' on-si' : ''}" data-marca="si" aria-label="Me importa">${ic('estrella')}</button>
       <button class="check marca${c.interesa === 0 ? ' on-no' : ''}" data-marca="no" aria-label="No me importa">${ic('x')}</button>
     </div>`;
@@ -673,6 +699,8 @@ function cliente(ICONOS) {
 
       ${lecturaHTML(d.lectura)}
       ${cumpleHoy ? seccionCumples : ''}
+      ${(d.porConfirmar || []).length ? `<div class="seccion"><span class="eyebrow">Planes que vi en tus chats</span><span class="pista">¿Van?</span></div>
+      <div class="tarjeta glass">${d.porConfirmar.map((e) => { if (e.clave) estado.ev[e.clave] = e; return `<div class="fila conf" data-ev="${esc(e.clave)}" data-evt="${esc(e.titulo)}" data-evc="${esc(e.cuando || '')}" data-evo="${esc(e.origen || '')}"><div class="cuerpo"><div class="tit">${esc(e.titulo)}</div><div class="sub">${esc(e.cuando || e.diaTexto)} · ${esc(e.origen || '')}</div></div><button class="check no" data-noconf="${e.pid}" aria-label="No es para mí">${ic('x')}</button><button class="check si" data-confirmar="${e.pid}" aria-label="Sí, va">${ic('check')}</button></div>`; }).join('')}</div>` : ''}
       <div class="seccion"><span class="eyebrow">Lo más urgente</span><a href="#pendientes">Ver todo</a></div>
       <div class="tarjeta glass">${listaP(d.pendientes.slice(0, 6), 'Nada pendiente. Disfrutá el día.')}</div>
 
@@ -681,6 +709,10 @@ function cliente(ICONOS) {
 
       ${cumpleHoy ? '' : seccionCumples}
 
+      ${(d.recurrentes || []).length ? `<div class="seccion"><span class="eyebrow">Suele vencer</span></div>
+      <div class="tarjeta glass">${d.recurrentes.map((r) => `<div class="fila" style="cursor:default"><span class="ico t-pago">${ic('pago')}</span><div class="cuerpo"><div class="tit">${esc(r.nombre)}</div><div class="sub">Suele vencer el ${r.dia} (${esc(r.cuando)}) y este mes todavía no llegó</div></div><button class="mini" data-anotar="${esc(`Pagar ${r.nombre} el ${r.dia}`)}">${ic('mas')} Anotar</button></div>`).join('')}</div>` : ''}
+      ${(d.enfriando || []).length ? `<div class="seccion"><span class="eyebrow">Hace rato que no hablás con</span></div>
+      <div class="tarjeta glass">${d.enfriando.filter((f) => !leerLocal('frio:' + f.id)).map((f) => `<div class="fila" style="cursor:default"><span class="ico t-responder">${ic('responder')}</span><div class="cuerpo"><div class="tit">${esc(f.nombre)}</div><div class="sub">Último mensaje ${esc(f.hace)}</div></div>${f.wa ? `<a class="mini" href="${esc(f.wa)}" target="_blank" rel="noopener">Escribir</a>` : ''}<button class="check" data-frio="${esc(f.id)}" aria-label="No mostrar">${ic('x')}</button></div>`).join('') || '<div class="vacio">Listo por ahora.</div>'}</div>` : ''}
       <div class="seccion"><span class="eyebrow">De qué se habló</span><a href="#chats">Ver chats y mails</a></div>
       ${d.grupos ? `<div class="tarjeta glass html">${d.grupos.replace(/\n/g, '<br>')}</div>` : '<div class="tarjeta glass"><div class="vacio">El resumen de tus grupos aparece después del próximo resumen automático. Mientras, mirá la pestaña Chats.</div></div>'}
       ${d.intereses ? `<div class="seccion"><span class="eyebrow">Tus intereses</span></div><div class="tarjeta glass html">${d.intereses.replace(/\n/g, '<br>')}</div>` : ''}
@@ -695,7 +727,7 @@ function cliente(ICONOS) {
       const f = estado.filtroP;
       let html = `<div class="seg glass"><button data-filtrop="abiertos" class="${f === 'abiertos' ? 'on' : ''}">Abiertos · ${resolver.length}</button><button data-filtrop="agenda" class="${f === 'agenda' ? 'on' : ''}">Agenda · ${agenda.length}</button><button data-filtrop="cerrados" class="${f === 'cerrados' ? 'on' : ''}">Cerrados</button></div>`;
       if (f === 'abiertos') {
-        const FUENTES = [['todas', 'Todo'], ['wa', 'WhatsApp'], ['sin_responder', 'Sin responder'], ['gmail', 'Mail'], ['manual', 'Tuyos']];
+        const FUENTES = [['todas', 'Todo'], ['wa', 'WhatsApp'], ['sin_responder', 'Sin responder'], ['esperando', 'Te deben respuesta'], ['gmail', 'Mail'], ['manual', 'Tuyos']];
         const cnt = (k) => (k === 'todas' ? resolver.length : resolver.filter((p) => p.fuente === k).length);
         if (FUENTES.filter(([k]) => k !== 'todas' && cnt(k)).length > 1) html += `<div class="filtros">${FUENTES.filter(([k]) => k === 'todas' || cnt(k)).map(([k, t]) => `<button data-pfuente="${k}" class="${estado.pFuente === k ? 'on' : ''}">${t} <b>${cnt(k)}</b></button>`).join('')}</div>`;
         if (resolver.length > 6) html += `<label class="buscar glass">${ic('buscar')}<input data-buscar="p" placeholder="Buscar en pendientes" value="${esc(estado.busq.p)}"></label>`;
@@ -754,6 +786,7 @@ function cliente(ICONOS) {
         <div class="pie"><span>${estado.cMes ? `${MESES[estado.cMes - 1]} · tocá de nuevo para ver todo` : 'Tocá un mes para filtrar'}</span><span>${pct}% revisado</span></div>
       </section>`;
       const sug = todos.filter((c) => c.interesa === null && c.sugerido).length;
+      const ocultosEnChats = todos.filter((c) => c.interesa === 0 && c.sugerido).length;
       const sobran = todos.filter((c) => c.interesa === null && !c.sugerido).length;
       const cta = n('sin') ? `<div class="revisar-cta glass" data-revisar><div class="pila"><i></i><i></i><i>🎂</i></div><div class="txt"><b>Revisar de a uno</b><small>${sug ? `Primero los ${sug} que están en tus chats. ` : ''}Deslizá → avisar, ← ocultar. ${n('sin')} en la pila.</small></div><span class="ir">Empezar</span></div>` : '';
       const limpiar = n('sin') > 15 && sobran > 10 ? `<button class="limpiar" data-triage="${sobran}">${ic('x')} O de un saque: ocultar los ${sobran} que no están en tus chats</button>` : '';
@@ -785,7 +818,8 @@ function cliente(ICONOS) {
       const cuerpo = grupos.length
         ? grupos.map((g) => { const s = g.l.filter((c) => c.interesa === 1).length; return `<div class="grupo-cab"><b>${esc(titulo(g))}</b><small>${g.l.length}${s ? ` · ⭐ ${s}` : ''}</small></div><div class="tarjeta glass">${g.l.map(filaCumple).join('')}</div>`; }).join('')
         : '<div class="tarjeta glass"><div class="vacio">Nada con ese filtro.</div></div>';
-      return `${hero}${estado.filtroC === 'sin' ? cta + limpiar : ''}${seg}
+      const recuperar = ocultosEnChats ? `<div class="aviso-card glass"><b>⭐ ${plural(ocultosEnChats, 'cumpleaños que ocultaste aparece', 'cumpleaños que ocultaste aparecen')} en tus chats</b>Puede que los hayas ocultado de un saque con la limpieza. Revisalos de a uno: no cambio nada sin que lo decidas.<button class="boton suave" data-revisar-ocultos>${ic('cumples')} Revisarlos</button></div>` : '';
+      return `${hero}${recuperar}${estado.filtroC === 'sin' ? cta + limpiar : ''}${seg}
       <div class="barra-busca"><label class="buscar glass">${ic('buscar')}<input data-buscar="c" placeholder="Buscar por nombre" value="${esc(estado.busq.c)}"></label><button class="orden glass" data-orden>${ic('orden')}${estado.cOrden === 'az' ? 'A–Z' : 'Fecha'}</button></div>
       ${chips}
       <div class="herr"><span class="pista">${plural(lista.length, 'cumpleaños', 'cumpleaños')}${lista.length > 400 ? ' (muestro 400)' : ''}</span>${lista.length > 1 ? `<button class="link" data-sel="c">${enSel('c') ? 'Listo' : 'Seleccionar varios'}</button>` : ''}</div>
@@ -878,12 +912,23 @@ function cliente(ICONOS) {
 
   const TITULOS = { hoy: null, pendientes: 'Pendientes', cumples: 'Cumpleaños', analisis: 'Análisis', chats: 'Chats y mails' };
 
+  // Datos de cada vista. «Viejo» = hay que traerlo de nuevo, pero mientras se
+  // sigue mostrando lo que había (nada de esqueletos ni parpadeos).
+  const DATOS = { hoy: 'hoy', pendientes: 'pend', cumples: 'cumples', chats: 'chats', analisis: 'analisis' };
+  const viejo = new Set();
+  const cargando = {};
   async function cargar(v, forzar) {
-    if (v === 'hoy' && (forzar || !estado.hoy)) estado.hoy = await api('hoy');
-    if (v === 'pendientes' && (forzar || !estado.pend)) estado.pend = await api('pendientes');
-    if (v === 'cumples' && (forzar || !estado.cumples)) estado.cumples = await api('cumples');
-    if (v === 'chats' && (forzar || !estado.chats)) estado.chats = await api('chats');
-    if (v === 'analisis' && (forzar || !estado.analisis)) estado.analisis = await api('analisis?dias=' + estado.dias);
+    const k = DATOS[v];
+    if (!k || (!forzar && estado[k] && !viejo.has(v))) return;
+    if (cargando[v]) return cargando[v];
+    cargando[v] = (async () => {
+      try {
+        estado[k] = await api(v === 'analisis' ? 'analisis?dias=' + estado.dias : v);
+        viejo.delete(v);
+        if (v === 'hoy') guardarLocal('cache:hoy', JSON.stringify(estado.hoy));
+      } finally { delete cargando[v]; }
+    })();
+    return cargando[v];
   }
 
   function cabecera() {
@@ -892,13 +937,19 @@ function cliente(ICONOS) {
     const saludo = d?.saludo || (h < 13 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches');
     const titulo = TITULOS[estado.vista] || `${saludo}${d?.nombre ? ', ' + d.nombre : ''}`;
     const iniciales = (d?.nombre || 'JO').slice(0, 2).toUpperCase();
-    return `<header class="top"><div class="logo brand">${esc(iniciales)}</div><div class="centro"><h1>${esc(titulo)}</h1><p>${esc(d?.fecha || '')}</p></div><button class="redondo glass${estado.vista === 'analisis' ? ' on' : ''}" data-v="analisis" aria-label="Análisis">${ic('analisis')}</button><button class="redondo glass" data-ajustes aria-label="Ajustes">${ic('ajustes')}</button></header>`;
+    return `<header class="top"><div class="logo brand">${esc(iniciales)}</div><div class="centro"><h1>${esc(titulo)}</h1><p>${esc(d?.fecha || '')}</p></div><button class="redondo glass" data-buscar-todo aria-label="Buscar">${ic('buscar')}</button><button class="redondo glass${estado.vista === 'analisis' ? ' on' : ''}" data-v="analisis" aria-label="Análisis">${ic('analisis')}</button><button class="redondo glass" data-ajustes aria-label="Ajustes">${ic('ajustes')}</button></header>`;
   }
 
-  function pintar(animar) {
+  let ultimoHTML = '';
+  function pintar(animar, numeros = animar) {
     const m = $('main');
-    m.innerHTML = cabecera() + `<div class="${animar ? 'vista' : ''}">${(vistas[estado.vista] || vistas.hoy)()}</div>`;
-    if (animar) animarNumeros(m);
+    const cuerpo = cabecera() + (vistas[estado.vista] || vistas.hoy)();
+    // Si nada cambió no se toca la pantalla (evita parpadeos al refrescar).
+    if (cuerpo !== ultimoHTML || animar) {
+      ultimoHTML = cuerpo;
+      m.innerHTML = cabecera() + `<div class="${animar ? 'vista' : ''}">${(vistas[estado.vista] || vistas.hoy)()}</div>`;
+      if (numeros) animarNumeros(m);
+    }
     document.querySelectorAll('.dock a[data-v]').forEach((a) => a.classList.toggle('on', a.dataset.v === estado.vista));
     pintarSel();
     const urg = estado.hoy ? estado.hoy.pendientes.filter((p) => p.nivel === 'vencido' || p.nivel === 'hoy').length : 0;
@@ -928,9 +979,7 @@ function cliente(ICONOS) {
     if (!r.ok) return toast('No se pudo');
     toast(s.tipo === 'p' ? `${que === 'hecho' ? 'Hechos' : 'Descartados'}: ${ids.length}` : `${que === 'si' ? '⭐ Te aviso' : 'Ocultos'}: ${ids.length}`);
     estado.sel = null;
-    invalidar();
-    estado.cumples = null;
-    ir(estado.vista, true);
+    refrescar();
   }
 
   function hojaEvento(el) {
@@ -938,27 +987,40 @@ function cliente(ICONOS) {
     const e = estado.ev[clave] || {};
     abrirHoja(`<h2>${esc(el.dataset.evt)}</h2><div class="meta">${esc(el.dataset.evc)}${el.dataset.evo ? ' · ' + esc(el.dataset.evo) : ''}</div>
       ${citaHTML(e)}
-      <p class="meta" style="margin-top:-6px">Si ya lo resolviste (por ejemplo, la factura ya está pagada) o no te interesa, lo saco de la app. ${/Calendar|Calendario/.test(el.dataset.evo) ? 'No se borra de tu calendario.' : ''}</p>
-      <button class="boton ok full" data-ocultar-ev="${esc(clave)}">${ic('check')} Ya está, sacarlo</button>`);
+      ${e.pid && e.confirmado == null && e.fuente === 'wa' ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px"><button class="boton peligro" data-noconf="${e.pid}">${ic('x')} No es para mí</button><button class="boton ok" data-confirmar="${e.pid}">${ic('check')} Sí, va</button></div>` : ''}
+      ${e.gcal ? `<a class="boton suave full" style="margin-bottom:10px;text-decoration:none" href="${esc(e.gcal)}" target="_blank" rel="noopener">${ic('evento')} Agregar a Google Calendar</a>` : ''}
+      ${e.pid && e.confirmado == null && e.fuente === 'wa' ? '' : `<p class="meta" style="margin-top:-6px">Si ya lo resolviste (por ejemplo, la factura ya está pagada) o no te interesa, lo saco de la app. ${/Calendar|Calendario/.test(el.dataset.evo) ? 'No se borra de tu calendario.' : ''}</p>
+      <button class="boton ok full" data-ocultar-ev="${esc(clave)}">${ic('check')} Ya está, sacarlo</button>`}`);
   }
 
+  // Navegar a una vista (o refrescar la actual). Si ya hay datos se muestran al
+  // instante y se actualizan por detrás; la animación de entrada es solo al
+  // cambiar de pestaña, y al refrescar se conserva la posición del scroll.
   async function ir(v, forzar) {
-    estado.vista = vistas[v] ? v : 'hoy';
+    const destino = vistas[v] ? v : 'hoy';
+    const cambio = destino !== estado.vista || !ultimoHTML;
+    estado.vista = destino;
     if (location.hash !== '#' + estado.vista) history.replaceState(null, '', '#' + estado.vista);
-    pintar(false);
-    window.scrollTo(0, 0);
+    const k = DATOS[estado.vista];
+    const habia = Boolean(estado[k]);
+    if (cambio) { pintar(habia, false); window.scrollTo(0, 0); }
+    const y = window.scrollY;
     try {
-      await Promise.all([cargar(estado.vista, forzar), estado.hoy ? null : cargar('hoy')]);
+      await Promise.all([cargar(estado.vista, forzar), estado.hoy && estado.vista !== 'hoy' ? null : cargar('hoy')]);
     } catch (e) {
-      toast('No pude cargar. ¿Hay conexión?');
+      if (!habia) toast('No pude cargar. ¿Hay conexión?');
     }
-    pintar(true);
+    if (estado.vista !== destino) return; // el usuario ya se fue a otra pestaña
+    pintar(!habia, !habia);
+    if (!cambio) window.scrollTo(0, y);
   }
 
-  const invalidar = () => { estado.hoy = estado.pend = estado.analisis = estado.chats = null; };
+  // Marca todo para refrescar sin borrar lo que se ve.
+  const invalidar = () => { Object.keys(DATOS).forEach((v) => viejo.add(v)); };
+  const refrescar = () => { invalidar(); return ir(estado.vista, true); };
 
   function buscarPendiente(id) {
-    return [...(estado.hoy?.pendientes || []), ...(estado.pend?.abiertos || [])].find((p) => p.id === id);
+    return [...(estado.hoy?.pendientes || []), ...(estado.pend?.abiertos || []), ...(estado.busqueda?.pendientes || [])].find((p) => p.id === id);
   }
 
   async function accion(id, que, extra = {}) {
@@ -966,11 +1028,19 @@ function cliente(ICONOS) {
     if (fila && que !== 'posponer') fila.classList.add('sale');
     const r = await api('pendientes', { id, accion: que, ...extra }).catch(() => ({ ok: false }));
     if (!r.ok) { if (fila) fila.classList.remove('sale'); toast(r.error || 'No se pudo'); return; }
-    invalidar();
     if (que === 'hecho' || que === 'descartado') {
-      toast(que === 'hecho' ? 'Hecho ✓' : 'Descartado', async () => { await api('pendientes', { id, accion: 'reabrir' }); invalidar(); ir(estado.vista, true); });
-    } else if (que === 'posponer') toast('Pospuesto para ' + (r.cuando || 'otra fecha'));
-    setTimeout(() => ir(estado.vista, true), que === 'posponer' ? 0 : 260);
+      toast(que === 'hecho' ? 'Hecho ✓' : 'Descartado', async () => { await api('pendientes', { id, accion: 'reabrir' }); refrescar(); });
+      // Se saca de la lista al toque (sin esperar al servidor) y después se refresca.
+      setTimeout(() => {
+        if (estado.hoy) estado.hoy.pendientes = estado.hoy.pendientes.filter((p) => p.id !== id);
+        if (estado.pend) estado.pend.abiertos = estado.pend.abiertos.filter((p) => p.id !== id);
+        pintar(false);
+        refrescar();
+      }, 260);
+      return;
+    }
+    if (que === 'posponer') toast('Pospuesto para ' + (r.cuando || 'otra fecha'));
+    refrescar();
   }
 
   function hojaPendiente(p) {
@@ -1035,30 +1105,63 @@ function cliente(ICONOS) {
     if (!r.ok) return toast('No se pudo');
     for (const l of [estado.cumples?.cumples, estado.hoy?.cumples.sinMarcar, estado.hoy?.cumples.importan]) (l || []).forEach((c) => { if (c.id === id) c.interesa = accionC === 'nada' ? null : valor; });
     toast(accionC === 'si' ? '⭐ Te aviso' : accionC === 'no' ? 'Oculto: no lo muestro más' : 'Sin marcar');
-    if (estado.vista === 'hoy') { const card = el.closest('.cumple-card'); if (card) { card.style.transition = 'opacity .25s,transform .25s'; card.style.opacity = '0'; card.style.transform = 'scale(.9)'; } estado.hoy = null; setTimeout(() => ir('hoy', true), 260); } else pintar(false);
-    estado.analisis = null;
+    viejo.add('analisis');
+    if (estado.vista === 'hoy') { const card = el && el.closest && el.closest('.cumple-card'); if (card) { card.style.transition = 'opacity .25s,transform .25s'; card.style.opacity = '0'; card.style.transform = 'scale(.9)'; } setTimeout(refrescar, 260); } else { viejo.add('hoy'); pintar(false); }
   }
 
   const leerLocal = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const guardarLocal = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
   function ayudaPendientes(vacio) {
     return `<div class="ayuda-card glass">${vacio ? '<b>✨ No tenés nada para resolver</b>' : '<b>Qué aparece acá</b>'}
-      <ul><li>💬 Lo que te pidieron o prometiste en WhatsApp («quedamos en…», «¿me pasás…?»)</li><li>⏳ Chats donde te escribieron y no contestaste</li><li>📧 Mails con algo para hacer o con vencimiento</li><li>✍️ Lo que anotás vos con el botón <b>+</b> del medio («llamar al plomero el jueves»)</li></ul>
+      <ul><li>💬 Lo que te pidieron o prometiste en WhatsApp («quedamos en…», «¿me pasás…?»)</li><li>💬 Chats donde te escribieron y no contestaste</li><li>⏳ Lo que pediste o preguntaste vos y no te contestaron (te aviso)</li><li>📧 Mails con algo para hacer o con vencimiento</li><li>✍️ Lo que anotás vos con el botón <b>+</b> del medio («llamar al plomero el jueves»)</li></ul>
       <p>Los planes con fecha (un asado, una reunión) van a <b>Agenda</b>. Para cerrar algo tocá el círculo o deslizá →; tocá el resto para ver de dónde salió.</p>
       ${vacio ? `${lecturaHTML(estado.hoy && estado.hoy.lectura)}` : '<button class="link" data-ayuda-ok>Entendido</button>'}</div>`;
   }
 
+  // Hoja de un cumpleaños: datos, ideas de regalo y acciones.
+  function buscarCumple(id) {
+    return [...(estado.cumples?.cumples || []), ...(estado.hoy?.cumples.importan || []), ...(estado.hoy?.cumples.sinMarcar || []), ...(estado.busqueda?.cumples || [])].find((c) => c.id === id);
+  }
+  function hojaCumple(c) {
+    abrirHoja(`<h2>${esc(c.nombre)}</h2><div class="meta">${esc(c.dias === 0 ? '¡hoy!' : c.cuando)}${c.edad ? ` · cumple ${c.edad}` : ''} · ${esc(c.sugerido ? '⭐ en tus chats' : FUENTE[c.fuente] || '')}${c.nota ? ` · ${esc(c.nota)}` : ''}</div>
+      <span class="eyebrow">Ideas de regalo</span>
+      <form data-ideas="${c.id}" style="display:grid;gap:8px;margin:8px 0 14px"><textarea class="campo" name="t" rows="3" placeholder="Ej.: le gusta el café de especialidad, habló de un libro de Harari…">${esc(c.ideas || '')}</textarea><button class="boton suave">${ic('check')} Guardar ideas</button></form>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${c.interesa === 0 ? '' : `<button class="boton peligro" data-marca-hoja="no" data-id="${c.id}">${ic('x')} Ocultar</button>`}${c.interesa === 1 ? '' : `<button class="boton ok" data-marca-hoja="si" data-id="${c.id}">${ic('estrella')} Avisarme</button>`}</div>
+      ${c.wa ? `<a class="boton suave full" style="margin-top:8px;text-decoration:none" href="${esc(c.wa)}" target="_blank" rel="noopener">${ic('responder')} Saludar</a>` : ''}`);
+  }
+
+  // Búsqueda en todo.
+  let tBuscar;
+  function hojaBuscar() {
+    abrirHoja(`<label class="buscar" style="background:var(--g100)">${ic('buscar')}<input data-buscar-global placeholder="Buscar en chats, mails, agenda, cumples…" autocomplete="off"></label><div id="resbusq"><p class="meta">Escribí un nombre o un tema: «Didi», «asado», «Edenor».</p></div>`);
+    setTimeout(() => $('[data-buscar-global]')?.focus(), 300);
+  }
+  function pintarBusqueda(r) {
+    const caja = $('#resbusq');
+    if (!caja) return;
+    estado.busqueda = r;
+    estado.citas = [];
+    if (!r.total) { caja.innerHTML = `<p class="meta">Nada con «${esc(r.q)}».</p>`; return; }
+    const bloque = (t, html) => (html ? `<span class="eyebrow">${t}</span><div class="tarjeta glass lista-busq">${html}</div>` : '');
+    caja.innerHTML = bloque('Pendientes', r.pendientes.map((p) => `<div class="fila" data-p="${p.id}"><div class="cuerpo"><div class="tit">${esc(p.titulo)}</div><div class="sub">${esc(p.origen || '')}${p.cuando ? ' · ' + esc(p.cuando) : ''}</div></div></div>`).join(''))
+      + bloque('Agenda', r.agenda.map((e) => { estado.ev[e.clave] = e; return `<div class="ev" data-ev="${esc(e.clave)}" data-evt="${esc(e.titulo)}" data-evc="${esc(e.cuando || '')}" data-evo="${esc(e.origen || '')}"><div class="hora">${esc(e.diaTexto)}</div><div class="linea"></div><div class="cuerpo"><div class="tit">${esc(e.titulo)}</div><div class="sub">${esc(e.origen || '')}</div></div></div>`; }).join(''))
+      + bloque('Cumpleaños', r.cumples.map((c) => `<div class="fila" data-cumple-abrir="${c.id}"><span class="tile ${c.interesa === 1 ? 'imp' : c.interesa === 0 ? 'off' : ''}"><b>${c.dia}</b><small>${MES3[c.mes - 1]}</small></span><div class="cuerpo"><div class="tit">${esc(c.nombre)}</div><div class="sub">${esc(c.interesa === 1 ? '⭐ te aviso' : c.interesa === 0 ? 'oculto' : 'sin marcar')} · ${esc(FUENTE[c.fuente] || '')}</div></div></div>`).join(''))
+      + bloque('En tus chats', r.temas.map((t) => `<div class="tema r2"${t.cita.length ? ` data-cita="${estado.citas.push(t) - 1}"` : ''}><span class="pt"></span><span><b>${esc(t.chat)}</b>: ${esc(t.texto)}${t.cita.length ? ' <span class="vercita">ver mensaje</span>' : ''}</span></div>`).join(''))
+      + bloque('Mails', r.mails.map((m) => `<div class="mailrow"><div class="cuerpo"><div class="tit" style="font-size:13.5px">${esc(m.resumen || m.asunto)}</div><div class="sub">${esc(m.de)} · ${esc(m.hace)}</div></div></div>`).join(''))
+      + bloque('Mensajes', r.mensajes.map((m) => `<div class="tema"${` data-cita="${estado.citas.push({ texto: m.chat, cita: [{ texto: m.texto, de: m.de, cuando: m.cuando }] }) - 1}"`}><span class="pt"></span><span><b>${esc(m.chat)}</b> · ${esc(m.de)}: ${esc(m.texto.slice(0, 120))}${m.texto.length > 120 ? '…' : ''} <span class="de">${esc(m.cuando)}</span></span></div>`).join(''));
+  }
+
   // ── Revisar cumpleaños de a uno (mazo de cartas) ──
   const cumplePorId = (id) => (estado.cumples?.cumples || []).find((c) => c.id === id);
-  function abrirRevisar() {
-    const cola = (estado.cumples?.cumples || []).filter((c) => c.interesa === null).sort((a, b) => b.sugerido - a.sugerido || a.dias - b.dias).map((c) => c.id);
+  function abrirRevisar(filtro) {
+    const cola = (estado.cumples?.cumples || []).filter(filtro || ((c) => c.interesa === null)).sort((a, b) => b.sugerido - a.sugerido || a.dias - b.dias).map((c) => c.id);
     if (!cola.length) return toast('No queda nada para revisar');
     estado.revisar = { cola, i: 0, si: 0, no: 0, hist: [] };
     pintarRevisar();
   }
   function cerrarRevisar() {
     estado.revisar = null;
-    estado.hoy = estado.analisis = null;
+    viejo.add('hoy'); viejo.add('analisis');
     pintarRevisar();
     pintar(false);
   }
@@ -1185,19 +1288,41 @@ function cliente(ICONOS) {
 
   // ── Eventos ──
   document.addEventListener('click', async (ev) => {
-    const t = ev.target.closest('button,a,.fila[data-p],.fila[data-selp],.fila[data-selc],.ev[data-ev],.tema[data-cita],[data-revisar],#velo');
+    const t = ev.target.closest('button,a,.fila[data-p],.fila[data-selp],.fila[data-selc],.ev[data-ev],.fila.conf[data-ev],.tema[data-cita],[data-cumple-abrir],[data-revisar],#velo');
     if (!t) return;
     if (Date.now() - swHace < 350) return;
     if (t.dataset.rev) return decidir(t.dataset.rev);
     if ('ayudaOk' in t.dataset) { guardarLocal('ayudaPend', '1'); return pintar(false); }
+    if ('buscarTodo' in t.dataset) return hojaBuscar();
+    if (t.dataset.cumpleAbrir) { const c = buscarCumple(Number(t.dataset.cumpleAbrir)); return c && hojaCumple(c); }
+    if (t.dataset.marcaHoja) { cerrarHoja(); return marcarCumple(Number(t.dataset.id), t.dataset.marcaHoja, t); }
+    if ('revisarOcultos' in t.dataset) return abrirRevisar((c) => c.interesa === 0 && c.sugerido);
+    if (t.dataset.confirmar || t.dataset.noconf) {
+      ev.stopPropagation();
+      const id = Number(t.dataset.confirmar || t.dataset.noconf);
+      const si = Boolean(t.dataset.confirmar);
+      cerrarHoja();
+      const fila = t.closest('.fila');
+      if (fila) fila.classList.add('sale');
+      const r = await api('pendientes', si ? { accion: 'confirmar', id } : { accion: 'descartado', id }).catch(() => ({}));
+      if (!r.ok) { if (fila) fila.classList.remove('sale'); return toast('No se pudo'); }
+      toast(si ? 'Agendado ✓' : 'Listo, lo saco', si ? null : async () => { await api('pendientes', { id, accion: 'reabrir' }); refrescar(); });
+      invalidar();
+      return setTimeout(refrescar, 260);
+    }
+    if (t.dataset.anotar) {
+      const r = await api('pendientes', { accion: 'crear', texto: t.dataset.anotar }).catch(() => ({}));
+      toast(r.ok ? 'Anotado' + (r.cuando ? ' para ' + r.cuando : '') : 'No se pudo');
+      return refrescar();
+    }
+    if (t.dataset.frio) { guardarLocal('frio:' + t.dataset.frio, '1'); return pintar(false); }
     if ('analizar' in t.dataset) {
       t.disabled = true;
       toast('Leyendo tus chats… puede tardar un minuto');
       const r = await api('analizar', {}).catch(() => ({}));
-      if (r.enCurso) { toast('Sigo leyendo: actualizo en un rato'); setTimeout(() => { invalidar(); ir(estado.vista, true); }, 30000); }
+      if (r.enCurso) { toast('Sigo leyendo: actualizo en un rato'); setTimeout(() => { refrescar(); }, 30000); }
       else toast(r.ok ? (r.mensajes ? `Listo: leí ${plural(r.mensajes, 'mensaje nuevo', 'mensajes nuevos')}` : 'Listo: no había mensajes nuevos') : 'No pude leer ahora');
-      invalidar();
-      return ir(estado.vista, true);
+      return refrescar();
     }
     if (t.dataset.evok) {
       const clave = t.dataset.evok;
@@ -1205,9 +1330,9 @@ function cliente(ICONOS) {
       if (fila) fila.classList.add('sale');
       const r = await api('agenda', { accion: 'ocultar', clave }).catch(() => ({}));
       if (!r.ok) { if (fila) fila.classList.remove('sale'); return toast('No se pudo'); }
-      toast('Listo, ya no aparece', async () => { await api('agenda', { accion: 'mostrar', clave }); invalidar(); ir(estado.vista, true); });
+      toast('Listo, ya no aparece', async () => { await api('agenda', { accion: 'mostrar', clave }); refrescar(); });
       invalidar();
-      return setTimeout(() => ir(estado.vista, true), 260);
+      return setTimeout(refrescar, 260);
     }
     if (t.dataset.cita !== undefined && t.classList.contains('tema')) {
       const x = estado.citas[Number(t.dataset.cita)];
@@ -1245,25 +1370,22 @@ function cliente(ICONOS) {
       return pintar(false);
     }
     if (t.dataset.selaccion) return accionMasiva(t.dataset.selaccion);
-    if (t.dataset.ev !== undefined && t.classList.contains('ev')) return t.dataset.ev && hojaEvento(t);
+    if (t.dataset.ev !== undefined && (t.classList.contains('ev') || t.classList.contains('conf'))) return t.dataset.ev && hojaEvento(t);
     if (t.dataset.ocultarEv) {
       const r = await api('agenda', { accion: 'ocultar', clave: t.dataset.ocultarEv }).catch(() => ({}));
       cerrarHoja();
       if (!r.ok) return toast('No se pudo');
       toast('Listo, ya no aparece');
-      invalidar();
-      return ir(estado.vista, true);
+      return refrescar();
     }
     if (t.dataset.triage) {
       if (!confirm(`¿Ocultar ${t.dataset.triage} cumpleaños que no están en tus chats? Los podés recuperar desde «Ocultos».`)) return;
       const r = await api('cumples', { accion: 'triage' }).catch(() => ({}));
       if (!r.ok) return toast('No se pudo');
       toast(`Ocultos: ${r.ocultos}`);
-      estado.cumples = null;
-      estado.hoy = null;
-      return ir('cumples', true);
+      return refrescar();
     }
-    if (t.dataset.filtroch) { estado.filtroCh = t.dataset.filtroch; return pintar(true); }
+    if (t.dataset.filtroch) { estado.filtroCh = t.dataset.filtroch; return pintar(false); }
     if (t.dataset.v) { ev.preventDefault(); return ir(t.dataset.v); }
     if (t.classList.contains('fab')) { guardarLocal('fabVisto', '1'); $('#fabtip')?.remove(); }
     if (t.classList.contains('fab')) return $('#hoja').classList.contains('on') ? cerrarHoja() : hojaAsistente();
@@ -1273,14 +1395,13 @@ function cliente(ICONOS) {
     if (t.dataset.pos) { cerrarHoja(); return accion(idHoja, 'posponer', { fecha: t.dataset.pos }); }
     if ('descartar' in t.dataset) { cerrarHoja(); return accion(idHoja, 'descartado'); }
     if ('hechoHoja' in t.dataset) { cerrarHoja(); return accion(idHoja, 'hecho'); }
-    if (t.dataset.reabrir) { await api('pendientes', { id: Number(t.dataset.reabrir), accion: 'reabrir' }); invalidar(); toast('Reabierto'); return ir(estado.vista, true); }
+    if (t.dataset.reabrir) { await api('pendientes', { id: Number(t.dataset.reabrir), accion: 'reabrir' }); toast('Reabierto'); return refrescar(); }
     if (t.dataset.marca) return marcarCumple(Number(t.closest('[data-c]').dataset.c), t.dataset.marca, t);
-    if (t.dataset.filtrop) { estado.filtroP = t.dataset.filtrop; return pintar(true); }
-    if (t.dataset.filtroc) { estado.filtroC = t.dataset.filtroc; return pintar(true); }
-    if (t.dataset.dias) { estado.dias = Number(t.dataset.dias); estado.analisis = null; return ir('analisis', true); }
+    if (t.dataset.filtrop) { estado.filtroP = t.dataset.filtrop; return pintar(false); }
+    if (t.dataset.filtroc) { estado.filtroC = t.dataset.filtroc; return pintar(false); }
+    if (t.dataset.dias) { estado.dias = Number(t.dataset.dias); return ir('analisis', true); }
     if (t.dataset.modo) { estado.modoAsist = t.dataset.modo; return hojaAsistente(); }
     if (t.dataset.sug) { const i = $('#hoja input[name=t]'); i.value = t.dataset.sug; i.focus(); return; }
-    if ('recargar' in t.dataset) { invalidar(); estado.cumples = null; t.querySelector('svg').animate?.([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 600 }); return ir(estado.vista, true); }
     if ('nada' in t.dataset) { ev.preventDefault(); return; }
     if ('ajustes' in t.dataset) return hojaAjustes();
     if ('nuevoCumple' in t.dataset) return hojaNuevoCumple();
@@ -1292,6 +1413,13 @@ function cliente(ICONOS) {
   });
 
   document.addEventListener('input', (ev) => {
+    if ('buscarGlobal' in ev.target.dataset) {
+      const q = ev.target.value.trim();
+      clearTimeout(tBuscar);
+      if (q.length < 2) return;
+      tBuscar = setTimeout(async () => { const r = await api('buscar?q=' + encodeURIComponent(q)).catch(() => null); if (r) pintarBusqueda(r); }, 300);
+      return;
+    }
     if (!('buscar' in ev.target.dataset)) return;
     const k = ev.target.dataset.buscar || 'c';
     estado.busq[k] = ev.target.value;
@@ -1313,8 +1441,7 @@ function cliente(ICONOS) {
         if (!r.ok) return toast(r.error || 'No se pudo');
         cerrarHoja();
         toast('Anotado' + (r.cuando ? ' para ' + r.cuando : ''));
-        invalidar();
-        return ir(estado.vista, true);
+        return refrescar();
       }
       estado.chat.push({ de: 'yo', texto }, { de: 'bot', html: '<span style="color:var(--g500)">Pensando…</span>' });
       hojaAsistente();
@@ -1327,6 +1454,16 @@ function cliente(ICONOS) {
       cargar(estado.vista, true).then(() => pintar(false)).catch(() => {});
       return;
     }
+    if (f.dataset.ideas) {
+      const id = Number(f.dataset.ideas);
+      const r = await api('cumples', { accion: 'ideas', id, texto: f.t.value }).catch(() => ({}));
+      if (!r.ok) return toast('No se pudo');
+      const c = buscarCumple(id);
+      if (c) c.ideas = f.t.value.trim();
+      cerrarHoja();
+      toast('🎁 Ideas guardadas');
+      return pintar(false);
+    }
     if ('cumple' in f.dataset) {
       const m = /^(\d{1,2})[/-](\d{1,2})/.exec(f.f.value.trim());
       if (!m) return toast('La fecha va como dd/mm');
@@ -1334,15 +1471,21 @@ function cliente(ICONOS) {
       if (!r.ok) return toast(r.error || 'No se pudo');
       cerrarHoja();
       toast('🎂 Agregado');
-      estado.cumples = estado.hoy = estado.analisis = null;
-      return ir('cumples', true);
+      invalidar();
+      return ir('cumples');
     }
   });
 
-  if (leerLocal('fabVisto')) $('#fabtip')?.remove();
+  // El cartelito del + aparece quieto unas pocas veces y se va solo.
+  const vecesTip = Number(leerLocal('fabTip') || 0);
+  if (leerLocal('fabVisto') || vecesTip >= 3) $('#fabtip')?.remove();
+  else { guardarLocal('fabTip', String(vecesTip + 1)); setTimeout(() => $('#fabtip')?.classList.add('fuera'), 6000); }
   window.addEventListener('hashchange', () => ir(location.hash.slice(1)));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !estado.sel && !estado.revisar) { invalidar(); ir(estado.vista, true); } });
-  ir((location.hash || '#hoy').slice(1));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !estado.sel && !estado.revisar) { refrescar(); } });
+  // Arranque instantáneo: lo último que se vio de Hoy se muestra mientras llega
+  // lo nuevo, y después se precargan las otras pestañas para que abran al toque.
+  try { const c = JSON.parse(leerLocal('cache:hoy') || 'null'); if (c && c.pendientes) { estado.hoy = c; viejo.add('hoy'); } } catch {}
+  ir((location.hash || '#hoy').slice(1)).then(() => setTimeout(() => ['hoy', 'pendientes', 'cumples', 'chats'].forEach((v) => cargar(v).catch(() => {})), 1200));
 }
 
 function paginaApp({ nombre = '' } = {}) {

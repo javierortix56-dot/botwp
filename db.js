@@ -177,6 +177,24 @@ async function conectar() {
   if (!colPendientes.rows.some((c) => c.name === 'cita')) {
     await dbExecute('ALTER TABLE pendientes ADD COLUMN cita TEXT', 'migrar-pendientes-cita');
   }
+  // Un evento detectado en un chat queda «por confirmar» hasta que JO dice que va.
+  if (!colPendientes.rows.some((c) => c.name === 'confirmado')) {
+    await dbExecute('ALTER TABLE pendientes ADD COLUMN confirmado INTEGER', 'migrar-pendientes-confirmado');
+  }
+  // Nombre con el que JO tiene guardado el contacto en la agenda del teléfono
+  // (aparte del nombre que cada uno se pone en su perfil).
+  const colContactos = await dbExecute('PRAGMA table_info(contactos)', 'columnas-contactos');
+  if (!colContactos.rows.some((c) => c.name === 'agenda')) {
+    await dbExecute('ALTER TABLE contactos ADD COLUMN agenda TEXT', 'migrar-contactos-agenda');
+  }
+  // Cumpleaños: ideas de regalo y si lo ocultó la limpieza automática (no JO).
+  const colCumples = await dbExecute('PRAGMA table_info(cumples)', 'columnas-cumples');
+  if (!colCumples.rows.some((c) => c.name === 'ideas')) {
+    await dbExecute('ALTER TABLE cumples ADD COLUMN ideas TEXT', 'migrar-cumples-ideas');
+  }
+  if (!colCumples.rows.some((c) => c.name === 'auto_oculto')) {
+    await dbExecute('ALTER TABLE cumples ADD COLUMN auto_oculto INTEGER DEFAULT 0', 'migrar-cumples-auto');
+  }
   // Veces que el análisis de un mensaje falló: tras varios intentos se abandona
   // en vez de reintentarlo (y gastar Gemini) en cada digest para siempre.
   if (!columnas.rows.some(c => c.name === 'intentos')) {
@@ -213,12 +231,14 @@ async function conectar() {
   console.log(`[DB] Conectado a Turso y tablas listas`);
 }
 
-async function guardarMensaje({ chatId, chatNombre, remitente, remitenteId, cuerpo, timestamp, esVip, tieneKeyword, esPropio = false }) {
+async function guardarMensaje({ chatId, chatNombre, remitente, remitenteId, cuerpo, timestamp, esVip, tieneKeyword, esPropio = false, soloCumples = false }) {
   try {
+    // soloCumples: mensaje de un chat no monitoreado que habla de un cumpleaños.
+    // Se guarda ya leído: no entra al análisis, solo a la búsqueda de cumpleaños.
     const result = await dbExecute({
-      sql: `INSERT OR IGNORE INTO mensajes (chat_id, chat_nombre, remitente, remitente_id, cuerpo, timestamp, es_vip, tiene_keyword, es_propio)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      args: [chatId, chatNombre ?? null, remitente ?? null, remitenteId ?? null, cuerpo, timestamp, esVip ? 1 : 0, tieneKeyword ? 1 : 0, esPropio ? 1 : 0],
+      sql: `INSERT OR IGNORE INTO mensajes (chat_id, chat_nombre, remitente, remitente_id, cuerpo, timestamp, es_vip, tiene_keyword, es_propio, procesado)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [chatId, chatNombre ?? null, remitente ?? null, remitenteId ?? null, cuerpo, timestamp, esVip ? 1 : 0, tieneKeyword ? 1 : 0, esPropio ? 1 : 0, soloCumples ? 1 : 0],
     }, 'guardarMensaje');
     return result.rowsAffected > 0;
   } catch (err) {
@@ -276,18 +296,21 @@ async function obtenerMensajesDesde(timestampDesde) {
  * Depende de es_propio, que se guarda desde el 16/9/2026: antes de esa fecha no
  * hay respuestas propias guardadas y todo parecería "sin responder".
  */
-async function obtenerChatsSinResponder({ dias = 7, horasMin = 3, maxChats = 30, maxMensajes = 8, excluir = [] } = {}) {
+async function obtenerChatsSinResponder({ dias = 7, horasMin = 3, maxChats = 30, maxMensajes = 8, excluir = [], ultimoMio = false } = {}) {
   try {
     const ahora = Math.floor(Date.now() / 1000);
     const excl = excluir.filter(Boolean);
+    // ultimoMio=false: te escribieron y no contestaste. ultimoMio=true: escribiste
+    // vos y la otra persona no contestó.
     const candidatos = await dbExecute({
       sql: `SELECT chat_id, MAX(timestamp) AS ts_ult,
-                   MAX(CASE WHEN es_propio = 1 THEN timestamp END) AS ts_propio
+                   MAX(CASE WHEN es_propio = 1 THEN timestamp END) AS ts_propio,
+                   MAX(CASE WHEN es_propio = 0 THEN timestamp END) AS ts_ajeno
             FROM mensajes
             WHERE (chat_id LIKE '%@s.whatsapp.net' OR chat_id LIKE '%@lid')
               ${excl.length ? `AND chat_id NOT IN (${excl.map(() => '?').join(', ')})` : ''}
             GROUP BY chat_id
-            HAVING ts_ult >= ? AND ts_ult <= ? AND (ts_propio IS NULL OR ts_propio < ts_ult)
+            HAVING ts_ult >= ? AND ts_ult <= ? AND ${ultimoMio ? '(ts_ajeno IS NULL OR ts_ajeno < ts_ult) AND ts_propio = ts_ult' : '(ts_propio IS NULL OR ts_propio < ts_ult)'}
             ORDER BY ts_ult DESC
             LIMIT ?`,
       args: [...excl, ahora - dias * 86400, ahora - horasMin * 3600, maxChats],
@@ -353,66 +376,18 @@ async function obtenerChatsDistintos(dias = 30) {
  * Se usa como fallback cuando groupMetadata falla al reconectar: sin nombre,
  * el filtro de grupos monitoreados descartaba el mensaje en silencio.
  */
-async function obtenerNombreChatConocido(chatId) {
+async function obtenerNombreChatConocido(chatId, excluir = null) {
   try {
     const result = await db.execute({
       sql: `SELECT chat_nombre FROM mensajes
-            WHERE chat_id = ? AND chat_nombre IS NOT NULL
+            WHERE chat_id = ? AND chat_nombre IS NOT NULL AND chat_nombre != COALESCE(?, '')
             ORDER BY id DESC LIMIT 1`,
-      args: [chatId],
+      args: [chatId, excluir],
     });
     return result.rows[0]?.chat_nombre || null;
   } catch (err) {
     console.error(`[DB] Error buscando nombre conocido de ${chatId}:`, err.message);
     return null;
-  }
-}
-
-/**
- * Devuelve mensajes sin procesar de un chat específico, ordenados por timestamp ASC.
- */
-async function obtenerMensajesChatSinProcesar(chatId) {
-  try {
-    const result = await db.execute({
-      sql: `SELECT * FROM mensajes WHERE procesado = 0 AND chat_id = ? ORDER BY timestamp ASC`,
-      args: [chatId],
-    });
-    return result.rows;
-  } catch (err) {
-    console.error(`[DB] Error al leer mensajes sin procesar de ${chatId}:`, err.message);
-    return [];
-  }
-}
-
-/**
- * Lee el ultimo_procesado de chat_seguimiento para la clave dada.
- * Devuelve el integer o 0 si no existe.
- */
-async function obtenerUltimoProcesado(chatNombreKey) {
-  try {
-    const result = await db.execute({
-      sql: `SELECT ultimo_procesado FROM chat_seguimiento WHERE chat_nombre_key = ?`,
-      args: [chatNombreKey],
-    });
-    if (!result.rows[0]) return 0;
-    return result.rows[0].ultimo_procesado || 0;
-  } catch (err) {
-    console.error(`[DB] Error al obtener ultimo_procesado de "${chatNombreKey}":`, err.message);
-    return 0;
-  }
-}
-
-/**
- * Actualiza (o inserta) el ultimo_procesado para la clave dada con el timestamp actual.
- */
-async function actualizarUltimoProcesado(chatNombreKey) {
-  try {
-    await db.execute({
-      sql: `INSERT OR REPLACE INTO chat_seguimiento (chat_nombre_key, ultimo_procesado) VALUES (?, unixepoch())`,
-      args: [chatNombreKey],
-    });
-  } catch (err) {
-    console.error(`[DB] Error al actualizar ultimo_procesado de "${chatNombreKey}":`, err.message);
   }
 }
 
@@ -491,13 +466,14 @@ async function ultimoReporte(tipo) {
   }
 }
 
-async function guardarContacto(jid, nombre) {
-  if (!jid || !nombre) return;
+async function guardarContacto(jid, nombre, agenda = null) {
+  if (!jid || (!nombre && !agenda)) return;
   try {
+    // El nombre de la agenda nunca se pisa con el del perfil (pushName).
     await db.execute({
-      sql: `INSERT INTO contactos (jid, nombre, updated_at) VALUES (?, ?, unixepoch())
-            ON CONFLICT(jid) DO UPDATE SET nombre = excluded.nombre, updated_at = unixepoch()`,
-      args: [jid, nombre],
+      sql: `INSERT INTO contactos (jid, nombre, agenda, updated_at) VALUES (?, ?, ?, unixepoch())
+            ON CONFLICT(jid) DO UPDATE SET nombre = COALESCE(excluded.nombre, nombre), agenda = COALESCE(excluded.agenda, agenda), updated_at = unixepoch()`,
+      args: [jid, nombre || agenda, agenda || null],
     });
   } catch (err) {
     console.error(`[DB] Error guardando contacto ${jid}:`, err.message);
@@ -509,7 +485,8 @@ async function guardarContacto(jid, nombre) {
  */
 async function obtenerContactos() {
   try {
-    const result = await db.execute(`SELECT jid, nombre FROM contactos`);
+    // Primero el nombre de tu agenda; si no está, el del perfil.
+    const result = await db.execute(`SELECT jid, COALESCE(NULLIF(agenda, ''), nombre) AS nombre FROM contactos`);
     const mapa = new Map();
     for (const row of result.rows) mapa.set(row.jid, row.nombre);
     return mapa;
@@ -834,13 +811,13 @@ async function reabrirPendiente(id) {
  * Chats sin responder: cierra los abiertos de esa fuente que ya no figuran en
  * la lista actual (JO contestó o el chat dejó de esperar respuesta).
  */
-async function cerrarSinResponderSalvo(clavesVigentes) {
+async function cerrarSinResponderSalvo(clavesVigentes, fuente = 'sin_responder') {
   try {
     const vig = (clavesVigentes || []).filter(Boolean);
     const r = await dbExecute({
       sql: `UPDATE pendientes SET estado = 'hecho', cerrado_en = unixepoch(), actualizado_en = unixepoch()
-            WHERE fuente = 'sin_responder' AND estado = 'abierto'${vig.length ? ` AND clave NOT IN (${vig.map(() => '?').join(', ')})` : ''}`,
-      args: vig,
+            WHERE fuente = ? AND estado = 'abierto'${vig.length ? ` AND clave NOT IN (${vig.map(() => '?').join(', ')})` : ''}`,
+      args: [fuente, ...vig],
     }, 'sin-responder-cerrar');
     return r.rowsAffected || 0;
   } catch (err) {
@@ -937,25 +914,21 @@ async function sugerirCumples(ids) {
   }
 }
 
-async function borrarCumple(id) {
-  try {
-    await dbExecute({ sql: `DELETE FROM cumples WHERE id = ?`, args: [Number(id)] }, 'borrar-cumple');
-    return true;
-  } catch (err) {
-    console.error(`[DB] Error borrando cumpleaños:`, err.message);
-    return false;
-  }
-}
-
 /**
  * Mensajes que hablan de cumpleaños, desde `desdeId` (exclusivo), para detectar
  * cumpleaños que JO no tiene agendados. Filtro barato por palabra clave en SQL.
  */
+// Palabras con las que se habla de un cumpleaños o se saluda por uno. Amplia a
+// propósito: Gemini descarta lo que no sea; lo que no entra acá no se ve nunca.
+const PALABRAS_CUMPLE = ['cumple', 'cumpla', 'birthday', 'bday', 'hbd', 'felices % años', 'feliz dia', 'feliz día', 'felicidades', 'felicitaciones', 'vuelta al sol', 'añito', '🎂', '🥳', 'que lo pases', 'que la pases', 'feliz feliz'];
+const FILTRO_CUMPLE_SQL = PALABRAS_CUMPLE.map((p) => `lower(cuerpo) LIKE '%${p}%'`).join(' OR ');
+const REGEX_CUMPLE = /cumple|cumpla|birthday|b-?day|hbd|felices .* años|feliz d[ií]a|felicidades|felicitaciones|vuelta al sol|añito|🎂|🥳|que l[oa] pases|feliz feliz/i;
+
 async function obtenerMensajesCumple(desdeId = 0, limite = 80) {
   try {
     const r = await dbExecute({
-      sql: `SELECT id, chat_id, chat_nombre, remitente, es_propio, cuerpo, timestamp FROM mensajes
-            WHERE id > ? AND (lower(cuerpo) LIKE '%cumple%' OR lower(cuerpo) LIKE '%cumplea%' OR lower(cuerpo) LIKE '%birthday%' OR lower(cuerpo) LIKE '%felices % años%')
+      sql: `SELECT id, chat_id, chat_nombre, remitente, remitente_id, es_propio, cuerpo, timestamp FROM mensajes
+            WHERE id > ? AND (${FILTRO_CUMPLE_SQL})
             ORDER BY id ASC LIMIT ?`,
       args: [Number(desdeId) || 0, limite],
     }, 'mensajes-cumple');
@@ -1210,7 +1183,7 @@ async function obtenerEventosOcultos() {
 /** Oculta (interesa = 0) todos los cumpleaños sin marcar que no están en tus chats. */
 async function ocultarCumplesSinChat() {
   try {
-    const r = await dbExecute(`UPDATE cumples SET interesa = 0 WHERE interesa IS NULL AND COALESCE(sugerido, 0) = 0`, 'triage-cumples');
+    const r = await dbExecute(`UPDATE cumples SET interesa = 0, auto_oculto = 1 WHERE interesa IS NULL AND COALESCE(sugerido, 0) = 0`, 'triage-cumples');
     return r.rowsAffected || 0;
   } catch (err) {
     console.error(`[DB] Error ocultando cumpleaños:`, err.message);
@@ -1218,7 +1191,97 @@ async function ocultarCumplesSinChat() {
   }
 }
 
+/**
+ * Chats individuales donde el nombre quedó mal: el de JO (cuando él escribió
+ * primero, se guardaba su propio nombre) o vacío. Se corrige con el nombre de
+ * la agenda o, si no hay, con el nombre de la otra persona en ese chat.
+ */
+async function repararNombresChats(yo) {
+  try {
+    const a = await dbExecute(`UPDATE mensajes SET chat_nombre = (SELECT COALESCE(NULLIF(c.agenda, ''), c.nombre) FROM contactos c WHERE c.jid = mensajes.chat_id)
+      WHERE chat_id NOT LIKE '%@g.us' AND EXISTS (SELECT 1 FROM contactos c WHERE c.jid = mensajes.chat_id AND COALESCE(NULLIF(c.agenda, ''), c.nombre) IS NOT NULL)
+      AND COALESCE(chat_nombre, '') != (SELECT COALESCE(NULLIF(c.agenda, ''), c.nombre) FROM contactos c WHERE c.jid = mensajes.chat_id)`, 'reparar-nombres-agenda');
+    const b = await dbExecute({
+      sql: `UPDATE mensajes SET chat_nombre = (SELECT m2.remitente FROM mensajes m2 WHERE m2.chat_id = mensajes.chat_id AND m2.es_propio = 0 AND m2.remitente IS NOT NULL AND m2.remitente != ? ORDER BY m2.id DESC LIMIT 1)
+        WHERE chat_id NOT LIKE '%@g.us' AND (chat_nombre IS NULL OR chat_nombre = ?)
+        AND EXISTS (SELECT 1 FROM mensajes m2 WHERE m2.chat_id = mensajes.chat_id AND m2.es_propio = 0 AND m2.remitente IS NOT NULL AND m2.remitente != ?)`,
+      args: [yo, yo, yo],
+    }, 'reparar-nombres-propios');
+    return (Number(a.rowsAffected) || 0) + (Number(b.rowsAffected) || 0);
+  } catch (err) {
+    console.error(`[DB] Error reparando nombres de chats:`, err.message);
+    return 0;
+  }
+}
+
+/** Ideas de regalo de un cumpleaños. */
+async function guardarIdeasCumple(id, texto) {
+  try {
+    await dbExecute({ sql: `UPDATE cumples SET ideas = ? WHERE id = ?`, args: [String(texto || '').slice(0, 600) || null, Number(id)] }, 'cumple-ideas');
+    return true;
+  } catch (err) {
+    console.error(`[DB] Error guardando ideas:`, err.message);
+    return false;
+  }
+}
+
+/** Confirma (1) o deja por confirmar (null) un evento detectado en un chat. */
+async function confirmarPendiente(id, valor = 1) {
+  try {
+    const r = await dbExecute({ sql: `UPDATE pendientes SET confirmado = ?, actualizado_en = unixepoch() WHERE id = ? AND estado = 'abierto'`, args: [valor, Number(id)] }, 'confirmar-pendiente');
+    return Number(r.rowsAffected) > 0;
+  } catch (err) {
+    console.error(`[DB] Error confirmando pendiente:`, err.message);
+    return false;
+  }
+}
+
+/**
+ * Chats individuales con los que JO hablaba seguido y que se enfriaron: al
+ * menos `minPropios` mensajes suyos en `dias` días y nada en los últimos `frio`.
+ */
+async function chatsEnfriando({ dias = 120, frio = 21, minPropios = 5, limite = 5 } = {}) {
+  try {
+    const r = await dbExecute({
+      sql: `SELECT chat_id, MAX(timestamp) AS ultimo, SUM(es_propio) AS propios,
+              (SELECT chat_nombre FROM mensajes m2 WHERE m2.chat_id = mensajes.chat_id AND chat_nombre IS NOT NULL ORDER BY id DESC LIMIT 1) AS nombre
+            FROM mensajes WHERE chat_id NOT LIKE '%@g.us' AND timestamp >= unixepoch() - ?
+            GROUP BY chat_id HAVING propios >= ? AND ultimo < unixepoch() - ?
+            ORDER BY propios DESC LIMIT ?`,
+      args: [dias * 86400, minPropios, frio * 86400, limite],
+    }, 'chats-enfriando');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error buscando chats que se enfrían:`, err.message);
+    return [];
+  }
+}
+
+/** Mensajes guardados que contienen el texto (búsqueda de la app). */
+async function buscarTextoEnMensajes(texto, { dias = 90, limite = 25 } = {}) {
+  const q = String(texto || '').trim().toLowerCase();
+  if (q.length < 2) return [];
+  try {
+    const r = await dbExecute({
+      sql: `SELECT id, chat_id, chat_nombre, remitente, es_propio, cuerpo, timestamp FROM mensajes
+            WHERE timestamp >= unixepoch() - ? AND (lower(cuerpo) LIKE ? OR lower(COALESCE(chat_nombre, '')) LIKE ?)
+            ORDER BY timestamp DESC LIMIT ?`,
+      args: [dias * 86400, `%${q}%`, `%${q}%`, limite],
+    }, 'buscar-mensajes');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error buscando mensajes:`, err.message);
+    return [];
+  }
+}
+
 module.exports = {
+  REGEX_CUMPLE,
+  repararNombresChats,
+  guardarIdeasCumple,
+  confirmarPendiente,
+  chatsEnfriando,
+  buscarTextoEnMensajes,
   mostrarEvento,
   reabrirMensajesRecientes,
   guardarResumenChat,
@@ -1246,7 +1309,6 @@ module.exports = {
   obtenerCumples,
   marcarCumples,
   sugerirCumples,
-  borrarCumple,
   obtenerMensajesCumple,
   obtenerChatsConRespuestaPropia,
   guardarCorreos,
@@ -1265,9 +1327,6 @@ module.exports = {
   limpiarAuth,
   obtenerChatsDistintos,
   obtenerNombreChatConocido,
-  obtenerMensajesChatSinProcesar,
-  obtenerUltimoProcesado,
-  actualizarUltimoProcesado,
   guardarContacto,
   obtenerContactos,
   guardarReporte,
