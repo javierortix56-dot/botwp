@@ -62,6 +62,7 @@ const {
   marcarCumples,
   sugerirCumples,
   repararNombresChats,
+  unificarCumples,
   guardarIdeasCumple,
   confirmarPendiente,
   chatsEnfriando,
@@ -596,6 +597,21 @@ async function sugerirCumplesDeChats() {
   return sugerirCumples(ids);
 }
 
+/**
+ * Auditoría de cumpleaños: unifica a la misma persona cargada varias veces
+ * (manda la fecha del calendario por sobre la sacada de WhatsApp) y deja los
+ * casos dudosos para que JO elija en la app.
+ */
+async function auditarCumplesGuardados() {
+  const { unificar, conflictos } = asistente.auditarCumples(await obtenerCumples());
+  let n = 0;
+  for (const u of unificar) n += await unificarCumples(u.queda, u.duplicados);
+  if (n || conflictos.length) {
+    console.log(`[Auditoría cumples] ${n} repetidos unificados (manda la fecha del calendario)${conflictos.length ? `; ${conflictos.length} con fechas distintas para revisar: ${conflictos.slice(0, 8).map((c) => `${c.nombre} (${c.opciones.map((o) => `${o.dia}/${o.mes} ${o.fuente}`).join(', ')})`).join('; ')}` : ''}`);
+  }
+  return { unificados: n, conflictos: conflictos.length };
+}
+
 // Guarda un cumpleaños salvo que ya exista el mismo (nombre equivalente y misma
 // fecha) cargado desde otra fuente: Google y el iPhone suelen tener los mismos.
 async function guardarCumpleSinDuplicar(c, existentes) {
@@ -636,6 +652,7 @@ async function ingestaGoogle(datos = {}) {
         if (r?.nuevo) n++;
       }
       res.cumples = n;
+      await auditarCumplesGuardados().catch((err) => console.error('[Auditoría cumples]', err.message));
       await sugerirCumplesDeChats();
     }
     await guardarAjuste(`${fuente}_ultima`, { ts: Math.floor(Date.now() / 1000), ...res });
@@ -794,6 +811,7 @@ async function analizarAhora(motivo = 'programado') {
         if (fallidos.length && gem.total < gem.limite) await registrarFallos(fallidos, config.resumen?.max_intentos ?? 3);
       }
       await detectarCumplesEnChats().catch((err) => console.error(`[Lectura] Error detectando cumpleaños:`, err.message));
+      await auditarCumplesGuardados().catch((err) => console.error('[Auditoría cumples]', err.message));
       await sugerirCumplesDeChats().catch(() => 0);
       await guardarAjuste('ultimo_analisis', { ts: Math.floor(Date.now() / 1000), mensajes: nuevos, motivo });
       console.log(`[Lectura ${motivo}] ${nuevos} mensajes nuevos leídos en ${Math.round((Date.now() - t0) / 1000)} s`);
@@ -1543,12 +1561,18 @@ async function manejarApi(ruta, metodo, req, res, url) {
   }
 
   if (ruta === '/api/cumples' && metodo === 'GET') {
-    return responderJSON(res, { cumples: (await obtenerCumples()).filter((c) => !esMiCumple(c)).map((c) => cumpleParaApp(c, hoy)).sort((a, b) => a.dias - b.dias) });
+    const todos = (await obtenerCumples()).filter((c) => !esMiCumple(c));
+    return responderJSON(res, { cumples: todos.map((c) => cumpleParaApp(c, hoy)).sort((a, b) => a.dias - b.dias), conflictos: asistente.auditarCumples(todos).conflictos });
   }
   if (ruta === '/api/cumples' && metodo === 'POST') {
     if (['si', 'no', 'nada'].includes(cuerpo.accion)) {
       const filas = await marcarCumples((cuerpo.ids || []).slice(0, 500), cuerpo.accion === 'si' ? 1 : cuerpo.accion === 'no' ? 0 : null);
       return responderJSON(res, { ok: filas.length > 0 });
+    }
+    // Conflicto de fechas: JO elige cuál es la buena y el resto se unifica.
+    if (cuerpo.accion === 'elegir') {
+      const otros = (cuerpo.otros || []).map(Number).filter((n) => n && n !== Number(cuerpo.id));
+      return responderJSON(res, { ok: (await unificarCumples(cuerpo.id, otros)) > 0 });
     }
     if (cuerpo.accion === 'ideas') {
       return responderJSON(res, { ok: await guardarIdeasCumple(cuerpo.id, cuerpo.texto) });
@@ -2290,6 +2314,7 @@ async function main() {
         console.log('[Cumples] Vuelvo a revisar todos los mensajes guardados buscando cumpleaños');
       }
       await detectarCumplesEnChats(vueltas ? { vueltas } : {});
+      await auditarCumplesGuardados();
       const sugeridos = await sugerirCumplesDeChats();
       if (sugeridos) console.log(`[Cumples] ${sugeridos} cumpleaños de gente con la que hablás quedaron con ⭐`);
     } catch (err) { console.error('[Cumples]', err.message); }

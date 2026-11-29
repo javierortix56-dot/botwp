@@ -192,6 +192,10 @@ async function conectar() {
   if (!colCumples.rows.some((c) => c.name === 'ideas')) {
     await dbExecute('ALTER TABLE cumples ADD COLUMN ideas TEXT', 'migrar-cumples-ideas');
   }
+  // Cumpleaños repetido (la misma persona cargada dos veces): apunta al que queda.
+  if (!colCumples.rows.some((c) => c.name === 'duplicado_de')) {
+    await dbExecute('ALTER TABLE cumples ADD COLUMN duplicado_de INTEGER', 'migrar-cumples-duplicado');
+  }
   if (!colCumples.rows.some((c) => c.name === 'auto_oculto')) {
     await dbExecute('ALTER TABLE cumples ADD COLUMN auto_oculto INTEGER DEFAULT 0', 'migrar-cumples-auto');
   }
@@ -876,9 +880,10 @@ async function guardarCumple({ clave, nombre, dia, mes, anio = null, fuente = nu
   }
 }
 
-async function obtenerCumples() {
+async function obtenerCumples({ incluirDuplicados = false } = {}) {
   try {
-    const r = await dbExecute(`SELECT * FROM cumples ORDER BY mes, dia, nombre`, 'cumples');
+    // Los repetidos (duplicado_de) no se muestran ni se cuentan en ningún lado.
+    const r = await dbExecute(`SELECT * FROM cumples ${incluirDuplicados ? '' : 'WHERE duplicado_de IS NULL'} ORDER BY mes, dia, nombre`, 'cumples');
     return r.rows;
   } catch (err) {
     console.error(`[DB] Error leyendo cumpleaños:`, err.message);
@@ -1275,7 +1280,30 @@ async function buscarTextoEnMensajes(texto, { dias = 90, limite = 25 } = {}) {
   }
 }
 
+/**
+ * Unifica cumpleaños repetidos: los duplicados apuntan al que queda y dejan de
+ * mostrarse. Si alguno estaba marcado como importante o tenía ideas de regalo,
+ * eso pasa al que queda.
+ */
+async function unificarCumples(queda, duplicados) {
+  const ids = (duplicados || []).map(Number).filter((n) => n > 0 && n !== Number(queda));
+  if (!ids.length) return 0;
+  try {
+    const ph = ids.map(() => '?').join(', ');
+    const dups = (await dbExecute({ sql: `SELECT interesa, ideas FROM cumples WHERE id IN (${ph})`, args: ids }, 'unificar-leer')).rows;
+    if (dups.some((c) => Number(c.interesa) === 1)) await dbExecute({ sql: `UPDATE cumples SET interesa = 1 WHERE id = ? AND (interesa IS NULL OR auto_oculto = 1)`, args: [Number(queda)] }, 'unificar-interesa');
+    const ideas = dups.map((c) => c.ideas).filter(Boolean).join(' · ');
+    if (ideas) await dbExecute({ sql: `UPDATE cumples SET ideas = COALESCE(ideas, ?) WHERE id = ?`, args: [ideas, Number(queda)] }, 'unificar-ideas');
+    const r = await dbExecute({ sql: `UPDATE cumples SET duplicado_de = ? WHERE id IN (${ph})`, args: [Number(queda), ...ids] }, 'unificar');
+    return Number(r.rowsAffected) || 0;
+  } catch (err) {
+    console.error(`[DB] Error unificando cumpleaños:`, err.message);
+    return 0;
+  }
+}
+
 module.exports = {
+  unificarCumples,
   REGEX_CUMPLE,
   repararNombresChats,
   guardarIdeasCumple,

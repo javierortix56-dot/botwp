@@ -624,6 +624,26 @@ test('Respuestas comprimidas con gzip cuando el navegador lo acepta', async () =
   assert.equal(sin.headers['Content-Encoding'], undefined, 'sin accept-encoding va plano');
 });
 
+test('Auditoría de cumpleaños: unifica repetidos y deja elegir cuando los calendarios no coinciden', async () => {
+  await db.guardarCumple({ clave: 'g:juanjg', nombre: 'Juan Jesús Gómez', dia: 12, mes: 3, fuente: 'google' });
+  await db.guardarCumple({ clave: 'wa:juan gomez', nombre: 'Juan Gomez', dia: 20, mes: 7, fuente: 'wa', interesa: 1 });
+  await db.guardarCumple({ clave: 'g:laura', nombre: 'Laura Sosa', dia: 1, mes: 2, fuente: 'google' });
+  await db.guardarCumple({ clave: 'i:laura', nombre: 'Laura Sosa', dia: 9, mes: 4, fuente: 'iphone' });
+  await llamar('/api/analizar', 'POST', '{}');
+  const c = JSON.parse((await llamar('/api/cumples')).body);
+  const juanes = c.cumples.filter((x) => /Juan/.test(x.nombre) && /G[oó]mez/.test(x.nombre));
+  assert.equal(juanes.length, 1, 'queda uno solo');
+  assert.equal(`${juanes[0].dia}/${juanes[0].mes}`, '12/3', 'con la fecha del calendario');
+  assert.equal(juanes[0].interesa, 1, 'y conserva el «me importa» del repetido');
+  const conf = c.conflictos.find((x) => x.nombre === 'Laura Sosa');
+  assert.ok(conf && conf.opciones.length === 2, 'Laura aparece para elegir');
+  const buena = conf.opciones.find((o) => o.fuente === 'google');
+  assert.equal(JSON.parse((await llamar('/api/cumples', 'POST', JSON.stringify({ accion: 'elegir', id: buena.id, otros: conf.ids }))).body).ok, true);
+  const c2 = JSON.parse((await llamar('/api/cumples')).body);
+  assert.equal(c2.cumples.filter((x) => x.nombre === 'Laura Sosa').length, 1);
+  assert.ok(!c2.conflictos.some((x) => x.nombre === 'Laura Sosa'));
+});
+
 test('/reporte muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {
   const detalle = (await db.obtenerReportes(30)).find((r) => r.tipo === 'detalle');
   const ok = await llamar(`/reporte?id=${detalle.id}`);
