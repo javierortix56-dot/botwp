@@ -4,7 +4,7 @@
 El bot dejó de ser un resumidor de WhatsApp: es un asistente que junta lo que JO tiene que resolver desde WhatsApp, Gmail y Google Calendar, lo recuerda hasta que lo cierra y le deja manejarlo escribiendo en su propio chat. Especificación en RESUMENES.md («Asistente»). Piezas:
 - **Pendientes persistentes** (tabla `pendientes`): acciones y pagos de JO, chats sin responder, mails con acción o vencimiento, eventos con fecha y recordatorios propios. Cada uno tiene número y clave estable; no se duplican entre digests y uno cerrado no se reabre. Gemini recibe los pendientes abiertos del chat y los referencia con `pid` para actualizarlos o cerrarlos.
 - **Comandos en el chat propio** (`whatsapp.js` → `onComando`, lógica en `asistente.js`): «listo 3», «posponer 3 viernes», «recordame…», «cumple sí 12», preguntas libres. Lo rápido se resuelve sin IA; lo demás con `interpretarComando`. El bot responde SOLO en el chat de JO consigo mismo, nunca a terceros.
-- **Gmail + Calendar + cumpleaños de Contactos** vía Apps Script en la cuenta de JO (`apps-script/BotWP.gs`, instrucciones con la clave ya puesta en `/google`) → `POST /ingesta` con header `X-Clave`. El bot nunca tiene credenciales de Google.
+- **Gmail + Calendar + cumpleaños**: los manda una tarea programada de Claude (rutina «BotWP · sincronizar Gmail y Calendar», 8:07 y 20:07, antes de cada resumen) que lee con los conectores de Gmail y Google Calendar de JO y hace `POST /ingesta` con `X-Clave: INGESTA_KEY`. Lee el calendario principal, «Familia» y «JaviePhone» (el calendario del iPhone sincronizado con Google, que trae los cumpleaños de Facebook); los cumpleaños, solo en la corrida de la mañana. Alternativa sin Claude: el Apps Script de `apps-script/BotWP.gs` (pasos en `/google`). El bot nunca tiene credenciales de Google.
 - **Cumpleaños** (tabla `cumples`): `interesa` 1/0/NULL; JO marca desde WhatsApp o `/cumples`. Se detectan también en los chats («feliz cumple X») y se sugieren (⭐) los de gente con la que habla.
 - **App** (`app.js`, ruta `/app`, API `/api/*`): interfaz principal, instalable en el iPhone (Safari → «Agregar a inicio»; el manifiesto lleva la clave en `start_url` porque la app instalada no comparte cookies con Safari). Mismo lenguaje visual que FinanzasClaude (paleta nórdica, vidrio, dock flotante con botón central, tarjeta héroe, hojas inferiores, fuente Geist). Pestañas Hoy, Pendientes, Cumples y Análisis; el botón central abre el asistente (nuevo pendiente o pregunta) y el engranaje, Ajustes. Sin dependencias ni build: el JS del cliente es una función real (`cliente`) que se inyecta con `toString()`, y los gráficos son SVG propios.
 - **Análisis** (`analitica.js`, `/api/analisis?dias=7|30|90`): métricas puras sobre la base (pendientes creados vs. cerrados, tasa y días para cerrar, origen, mensajes por día, chats con más movimiento, mapa de calor día/hora, tiempo de respuesta en individuales, cumpleaños por mes) e insights armados con reglas. No usa Gemini.
@@ -64,7 +64,7 @@ config.json    → configuración editable por el usuario
 12. **Config del panel en Turso** (tabla `ajustes`, clave `config_usuario`): lo que se edita en /configurar se vuelve a aplicar al arrancar; config.json en Render se pierde en cada deploy.
 13. Nunca loguear objetos de sesión de Signal/Baileys: tienen claves privadas (whatsapp.js las filtra).
 14. **Comandos**: solo se aceptan mensajes `fromMe`, en vivo (`notify`, últimos 10 min), en el chat de JO consigo mismo (número o LID). El eco de lo que manda el bot se filtra con `textosEnviando`. Ese chat nunca se guarda en `mensajes`. `asistente.comandos: false` los apaga.
-15. **/ingesta** es la única ruta privada que no usa la cookie: exige el header `X-Clave` igual a la clave del panel. La clave solo se muestra en `/google` (página privada), nunca en logs.
+15. **/ingesta** es la única ruta privada que no usa la cookie: exige el header `X-Clave` igual a la clave del panel o a `INGESTA_KEY`. La clave solo se muestra en `/google` (página privada), nunca en logs.
 16. **/api/*** responde 401 en JSON sin la cookie; `/icono.png` es la única ruta pública nueva (no muestra datos).
 
 ## Variables de entorno disponibles
@@ -75,6 +75,7 @@ config.json    → configuración editable por el usuario
 - NTFY_TOPIC (opcional: notificaciones push y alertas)
 - PANEL_KEY (opcional: clave fija del panel; si falta se genera una y se guarda en Turso)
 - PUBLIC_URL (opcional: URL pública; si falta se usa RENDER_EXTERNAL_URL)
+- INGESTA_KEY (opcional: clave que solo permite `POST /ingesta`; la usa la tarea programada de Gmail/Calendar y no abre el panel)
 
 ## Cómo probar cambios
 1. Correr localmente con `node index.js`
