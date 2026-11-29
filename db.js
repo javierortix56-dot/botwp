@@ -1106,6 +1106,17 @@ async function guardarResumenChat({ chatId, nombre, tipo, temas }) {
   }
 }
 
+/** Guarda los temas de un chat sin tocar la fecha de actualización (cerrar a mano). */
+async function actualizarTemasChat(chatId, temas) {
+  try {
+    await dbExecute({ sql: `UPDATE resumenes_chat SET temas = ? WHERE chat_id = ?`, args: [JSON.stringify(temas || []), chatId] }, 'actualizar-temas-chat');
+    return true;
+  } catch (err) {
+    console.error(`[DB] Error actualizando temas del chat:`, err.message);
+    return false;
+  }
+}
+
 async function obtenerResumenesChat(desde) {
   try {
     const r = await dbExecute({ sql: `SELECT * FROM resumenes_chat WHERE actualizado >= ? ORDER BY actualizado DESC LIMIT 80`, args: [desde] }, 'resumenes-chat');
@@ -1317,6 +1328,7 @@ async function confirmarOcultos(ids) {
 }
 
 module.exports = {
+  actualizarTemasChat,
   confirmarOcultos,
   unificarCumples,
   REGEX_CUMPLE,

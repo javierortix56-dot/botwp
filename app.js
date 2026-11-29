@@ -361,6 +361,23 @@ input,select,textarea,.campo,.buscar input{font-size:16px}
 .conf-cumple{display:flex;flex-direction:column;gap:6px;padding:10px 0 2px;border-top:1px solid var(--hairline);margin-top:10px}
 .conf-cumple span{font-weight:650}.conf-cumple .opts{display:flex;flex-wrap:wrap;gap:6px}
 .mini.neutro{background:var(--g100);color:var(--g600)}
+/* Chats: lo vivo primero */
+.chatcard.para-vos{box-shadow:inset 3px 0 var(--bad),var(--shadow-soft)}
+.chatcard .pv{color:var(--bad);font-weight:650}
+.chatcard .cat{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--g500);margin:10px 0 2px}
+.tema{align-items:flex-start}
+.tema .tx{flex:1;min-width:0}
+.tema .visto{width:26px;height:26px;flex:none;margin-left:6px;opacity:.55}
+.tema .visto svg{width:13px;height:13px}
+.tema .visto:hover,.tema .visto:active{opacity:1;color:var(--ok);border-color:var(--ok)}
+.tema.c-vos .pt{background:var(--bad)}.tema.c-proximo .pt{background:var(--primary)}.tema.c-contexto .pt{background:var(--g400)}.tema.c-menor .pt{background:var(--g300)}.tema.c-menor{color:var(--g500)}
+.tema.sale,.chatcard.sale{opacity:0;transform:translateX(24px);transition:all .25s}
+.visto-todo{display:inline-flex!important;align-items:center;gap:5px;margin-top:8px!important;font-size:12.5px}
+.visto-todo svg{width:13px;height:13px}
+.quietos{border-radius:18px;padding:4px 14px;margin-top:12px}
+.quietos summary{padding:12px 0;font-weight:650;font-size:13.5px;color:var(--g600);cursor:pointer}
+.quietos .fila{padding:10px 0}
+
 .toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);transform:translate(-50%,16px);opacity:0;z-index:70;border-radius:14px;padding:10px 14px;display:flex;gap:14px;align-items:center;font-size:13.5px;font-weight:550;transition:all .25s;pointer-events:none;background:#1f2328;color:#f3f1ec;box-shadow:var(--shadow-lift);max-width:92vw}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 body.con-sel .toast{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 136px)}
@@ -447,7 +464,7 @@ function cliente(ICONOS) {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[n] || ''}</svg>`;
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
-  const estado = { ev: {}, citas: [], vista: 'hoy', hoy: null, pend: null, cumples: null, analisis: null, dias: 30, filtroP: 'abiertos', filtroC: 'sin', filtroCh: 'todos', chats: null, sel: null, visibles: [], busq: { c: '', p: '', ch: '' }, chat: [], modoAsist: 'nuevo', cOrden: 'fecha', cChip: null, cMes: null, revisar: null, pFuente: 'todas', agDia: null, chOrden: 'recientes', chImp: false, mClase: null };
+  const estado = { ev: {}, citas: [], vista: 'hoy', hoy: null, pend: null, cumples: null, analisis: null, dias: 30, filtroP: 'abiertos', filtroC: 'sin', filtroCh: 'todos', chats: null, sel: null, visibles: [], busq: { c: '', p: '', ch: '' }, chat: [], modoAsist: 'nuevo', cOrden: 'fecha', cChip: null, cMes: null, revisar: null, pFuente: 'todas', agDia: null, chOrden: 'importancia', chFiltro: 'vivo' };
   const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
   const MES_C = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
@@ -851,33 +868,48 @@ function cliente(ICONOS) {
       if (!d) return esqueleto();
       const f = estado.filtroCh;
       const q = norm(estado.busq.ch);
-      const n = (t) => (t === 'mail' ? d.mails.length : d.chats.filter((c) => (t === 'grupo' ? c.tipo !== 'persona' : c.tipo === 'persona')).length);
+      const R = d.resumen || { paraVos: 0, proximos: 0, sinNovedades: 0 };
+      const chatsTipo = (d.chats || []).filter((c) => f === 'todos' || (f === 'grupo' ? c.tipo !== 'persona' : f === 'persona' ? c.tipo === 'persona' : false));
+      const n = (t) => (t === 'mail' ? d.mails.length : (d.chats || []).filter((c) => (t === 'grupo' ? c.tipo !== 'persona' : c.tipo === 'persona')).length);
       const seg = `<div class="seg glass compacto"><button data-filtroch="todos" class="${f === 'todos' ? 'on' : ''}">Todo</button><button data-filtroch="grupo" class="${f === 'grupo' ? 'on' : ''}">Grupos ${n('grupo')}</button><button data-filtroch="persona" class="${f === 'persona' ? 'on' : ''}">Personas ${n('persona')}</button><button data-filtroch="mail" class="${f === 'mail' ? 'on' : ''}">Mails ${n('mail')}</button></div>`;
       const CLASE = { accion: ['Acción', 'hoy'], vencimiento: ['Vence', 'manana'], evento: ['Evento', 'semana'], info: ['Info', ''], pendiente: ['Sin leer', ''] };
-      const busca = `<div class="barra-busca"><label class="buscar glass">${ic('buscar')}<input data-buscar="ch" placeholder="Buscar un chat o un tema" value="${esc(estado.busq.ch)}"></label>${f !== 'mail' ? `<button class="orden glass" data-chorden>${ic('orden')}${estado.chOrden === 'movidos' ? 'Movidos' : 'Recientes'}</button>` : ''}</div>`;
-      const filtros = f === 'mail'
-        ? `<div class="filtros"><button data-mclase="" class="${!estado.mClase ? 'on' : ''}">Todos <b>${d.mails.length}</b></button>${Object.entries(CLASE).map(([k, v]) => [k, v[0], d.mails.filter((m) => m.clase === k).length]).filter((x) => x[2]).map(([k, t, cn]) => `<button data-mclase="${k}" class="${estado.mClase === k ? 'on' : ''}">${t} <b>${cn}</b></button>`).join('')}</div>`
-        : `<div class="filtros"><button data-chimp class="${estado.chImp ? 'on' : ''}">${ic('chispa')} Solo lo importante</button></div>`;
+      const filaMail = (m) => `<div class="mailrow"><div class="cuerpo"><div class="tit" style="font-size:13.5px">${esc(m.resumen || m.asunto)}</div><div class="sub">${esc(m.de)} · ${esc(m.hace)}</div></div>${CLASE[m.clase] ? `<span class="tag ${CLASE[m.clase][1]}">${CLASE[m.clase][0]}</span>` : ''}</div>`;
+      const mailsF = d.mails.filter((m) => !q || norm(`${m.resumen} ${m.asunto} ${m.de}`).includes(q));
+      const otrosF = (d.mailsOtros || []).filter((m) => !q || norm(`${m.resumen} ${m.asunto} ${m.de}`).includes(q));
+      const mails = mailsF.length || otrosF.length ? `<div class="chatcard glass"><div class="cab"><span class="ico t-mail">${ic('mail')}</span><div class="nom"><b>Gmail</b><small>${mailsF.length ? plural(mailsF.length, 'mail para atender', 'mails para atender') : 'Nada para atender'} · últimos 3 días</small></div></div>
+        ${mailsF.map(filaMail).join('')}${otrosF.length ? `<details><summary>Otros ${plural(otrosF.length, 'mail', 'mails')} (informativos)</summary>${otrosF.map(filaMail).join('')}</details>` : ''}</div>` : '';
+      // Filtro por lo que importa: lo vivo (sin charla), para vos, con fecha o todo.
+      const fc = estado.chFiltro || 'vivo';
+      const filtros = f === 'mail' ? '' : `<div class="filtros"><button data-chfiltro="vivo" class="${fc === 'vivo' ? 'on' : ''}">Lo importante</button><button data-chfiltro="vos" class="${fc === 'vos' ? 'on' : ''}">Para vos <b>${R.paraVos}</b></button><button data-chfiltro="proximo" class="${fc === 'proximo' ? 'on' : ''}">Con fecha <b>${R.proximos}</b></button><button data-chfiltro="todo" class="${fc === 'todo' ? 'on' : ''}">Todo, con charla</button></div>`;
+      const busca = `<label class="buscar glass">${ic('buscar')}<input data-buscar="ch" placeholder="Buscar un chat o un tema" value="${esc(estado.busq.ch)}"></label>`;
+      const ETQ = { vos: 'Para vos', proximo: 'Próximo', contexto: 'Contexto', menor: 'Charla' };
+      const tema = (c, t) => `<div class="tema c-${t.cat}"${t.cita && t.cita.length ? ` data-cita="${estado.citas.push(t) - 1}"` : ''}><span class="pt"></span><span class="tx">${t.cuando ? `<span class="tag ${t.cat === 'vos' ? 'hoy' : 'semana'}" style="margin-right:6px">${esc(t.cuando)}</span>` : ''}${esc(t.texto)}${t.de ? ` <span class="de">— ${esc(t.de)}</span>` : ''}${t.cita && t.cita.length ? ' <span class="vercita">ver mensaje</span>' : ''}</span>${c.tipo === 'catalogo' ? '' : `<button class="check visto" data-cerrar-tema="${esc(t.id)}" data-chat="${esc(c.id)}" aria-label="Ya está">${ic('check')}</button>`}</div>`;
       estado.citas = [];
-      const tema = (t) => `<div class="tema r${t.relevancia || 1}"${t.cita && t.cita.length ? ` data-cita="${estado.citas.push(t) - 1}"` : ''}><span class="pt"></span><span>${t.cuando ? `<span class="tag semana" style="margin-right:6px">${esc(t.cuando)}</span>` : ''}${esc(t.texto)}${t.de ? ` <span class="de">— ${esc(t.de)}</span>` : ''}${t.cita && t.cita.length ? ' <span class="vercita">ver mensaje</span>' : ''}</span></div>`;
       const card = (c) => {
-        const icono = c.tipo === 'persona' ? 'responder' : c.tipo === 'catalogo' ? 'pago' : 'grupos';
         const nombreCoincide = q && norm(c.nombre).includes(q);
-        const temas = c.temas.filter((t) => !estado.chImp || (t.relevancia || 1) >= 2).filter((t) => !q || nombreCoincide || norm(t.texto + ' ' + (t.de || '')).includes(q));
+        const temas = c.temas.filter((t) => (fc === 'todo' || t.cat !== 'menor') && (fc !== 'vos' || t.cat === 'vos') && (fc !== 'proximo' || t.cat === 'proximo'))
+          .filter((t) => !q || nombreCoincide || norm(t.texto + ' ' + (t.de || '')).includes(q));
         if (!temas.length) return '';
-        const visibles = temas.slice(0, 4);
-        const resto = temas.slice(4);
-        return `<div class="chatcard glass"><div class="cab"><span class="ico ${c.tipo === 'persona' ? 't-responder' : c.tipo === 'catalogo' ? 't-pago' : 't-mail'}">${ic(icono)}</span><div class="nom"><b>${esc(c.nombre)}</b><small>${plural(c.temas.length, 'tema', 'temas')} · ${esc(c.hace)}</small></div><button class="mini" data-preguntar="${esc(c.nombre)}">${ic('chispa')} Preguntar</button></div>
-          ${visibles.map(tema).join('')}${resto.length ? `<details><summary>Ver ${resto.length} más</summary>${resto.map(tema).join('')}</details>` : ''}</div>`;
+        const icono = c.tipo === 'persona' ? 'responder' : c.tipo === 'catalogo' ? 'pago' : 'grupos';
+        let ultimaCat = '';
+        const cuerpo = temas.slice(0, 6).map((t) => { const cab = t.cat !== ultimaCat && temas.some((x) => x.cat !== t.cat) ? `<div class="cat">${ETQ[t.cat]}</div>` : ''; ultimaCat = t.cat; return cab + tema(c, t); }).join('');
+        const resto = temas.slice(6);
+        return `<div class="chatcard glass${c.vos ? ' para-vos' : ''}"><div class="cab"><span class="ico ${c.tipo === 'persona' ? 't-responder' : c.tipo === 'catalogo' ? 't-pago' : 't-mail'}">${ic(icono)}</span><div class="nom"><b>${esc(c.nombre)}</b><small>${c.vos ? `<span class="pv">${plural(c.vos, 'cosa para vos', 'cosas para vos')}</span> · ` : ''}${esc(c.hace)}</small></div><button class="mini" data-preguntar="${esc(c.nombre)}">${ic('chispa')} Preguntar</button></div>
+          ${cuerpo}${resto.length ? `<details><summary>Ver ${resto.length} más</summary>${resto.map((t) => tema(c, t)).join('')}</details>` : ''}
+          <button class="link visto-todo" data-cerrar-chat="${esc(c.id)}">${ic('check')} Ya vi todo de este chat</button></div>`;
       };
-      const mailsF = d.mails.filter((m) => f !== 'mail' || !estado.mClase || m.clase === estado.mClase).filter((m) => !q || norm(`${m.resumen} ${m.asunto} ${m.de}`).includes(q));
-      const mails = mailsF.length ? `<div class="chatcard glass"><div class="cab"><span class="ico t-mail">${ic('mail')}</span><div class="nom"><b>Gmail</b><small>${plural(mailsF.length, 'mail', 'mails')} de los últimos 3 días</small></div></div>${(f === 'mail' ? mailsF : mailsF.slice(0, 4)).map((m) => `<div class="mailrow"><div class="cuerpo"><div class="tit" style="font-size:13.5px">${esc(m.resumen || m.asunto)}</div><div class="sub">${esc(m.de)} · ${esc(m.hace)}</div></div>${CLASE[m.clase] ? `<span class="tag ${CLASE[m.clase][1]}">${CLASE[m.clase][0]}</span>` : ''}</div>`).join('')}${f !== 'mail' && mailsF.length > 4 ? `<button class="link" style="margin-top:8px" data-filtroch="mail">Ver los ${mailsF.length} mails</button>` : ''}</div>` : '';
-      let chats = d.chats.filter((c) => f === 'todos' || (f === 'grupo' ? c.tipo !== 'persona' : f === 'persona' ? c.tipo === 'persona' : false));
-      if (estado.chOrden === 'movidos') chats = [...chats].sort((a, b) => b.temas.length - a.temas.length);
-      let html = seg + busca + filtros;
+      let html = seg + (f !== 'mail' ? busca + filtros : busca);
       if (f === 'mail' || f === 'todos') html += mails;
-      if (f !== 'mail') { const cards = chats.map(card).join(''); html += cards || (d.chats.length ? '<div class="tarjeta glass"><div class="vacio">Nada con ese filtro.</div></div>' : ''); }
-      if (!d.chats.length && !d.mails.length) html += `<div class="aviso-card glass"><b>Todavía no hay resúmenes</b>Se arman en cada resumen automático (8:30 y 20:30) con lo que se habló en tus grupos, tus chats individuales y tus mails.<button class="boton suave" data-resumen>${ic('chispa')} Armar uno ahora</button></div>`;
+      if (f !== 'mail') {
+        let lista = chatsTipo;
+        if (estado.chOrden === 'recientes') lista = [...lista].sort((a, b) => b.ts - a.ts);
+        const cards = lista.map(card).join('');
+        html += cards || (d.chats.length || (d.quietos || []).length ? `<div class="tarjeta glass"><div class="vacio"><b>✨</b>${fc === 'vos' ? 'Nada pendiente para vos en tus chats.' : fc === 'proximo' ? 'No hay planes con fecha por delante.' : 'Nada con ese filtro.'}</div></div>` : '');
+        const quietos = (d.quietos || []).filter((c) => f === 'todos' || (f === 'grupo' ? c.tipo !== 'persona' : c.tipo === 'persona')).filter((c) => !q || norm(c.nombre).includes(q));
+        if (quietos.length) html += `<details class="quietos glass"><summary>Sin novedades importantes · ${quietos.length}</summary>${quietos.map((c) => `<div class="fila" style="cursor:default"><span class="ico t-mail">${ic(c.tipo === 'persona' ? 'responder' : 'grupos')}</span><div class="cuerpo"><div class="tit">${esc(c.nombre)}</div><div class="sub">${c.menores ? `${plural(c.menores, 'charla', 'charlas')} sin nada para vos · ` : ''}${esc(c.hace)}</div></div><button class="mini" data-preguntar="${esc(c.nombre)}">${ic('chispa')}</button></div>`).join('')}</details>`;
+        if (f !== 'persona' && f !== 'grupo' && lista.length > 1) html += `<p class="pista" style="text-align:center;margin-top:12px"><button class="link" data-chorden>${estado.chOrden === 'recientes' ? 'Ordenar por importancia' : 'Ordenar por más recientes'}</button></p>`;
+      }
+      if (!(d.chats || []).length && !d.mails.length && !(d.quietos || []).length) html += `<div class="aviso-card glass"><b>Todavía no hay resúmenes</b>Se arman cada vez que leo tus chats (cada 2 h y en los resúmenes de 8:30 y 20:30).<button class="boton suave" data-analizar>${ic('chispa')} Leer ahora</button></div>`;
       return html;
     },
 
@@ -1102,6 +1134,12 @@ function cliente(ICONOS) {
         ${fila('chispa', 'Notificaciones', e.ntfy ? (e.notificaciones === 'ntfy' ? 'Por ntfy (WhatsApp queda para comandos)' : `Por ${e.notificaciones}`) : 'Solo WhatsApp (falta NTFY_TOPIC)', e.ntfy ? true : 'ojo', null)}
         ${fila('analisis', 'Gemini (plan gratis)', `${g.total} de ${g.limite} consultas hoy · ${e.mensajesEnEspera ?? 0} mensajes esperan el próximo resumen`, g.total < g.limite * 0.9 ? true : 'ojo', null)}
       </div>
+      <span class="eyebrow">Notificaciones</span>
+      <div class="tarjeta glass lista" style="margin:8px 0 14px">${await (async () => {
+        const ep = await estadoPush();
+        const txt = { activo: 'Activas: al tocarlas se abre la app', inactivo: 'Tocá para recibirlas acá y que abran la app (reemplazan a ntfy)', bloqueado: 'Bloqueadas en Ajustes del iPhone → Notificaciones', 'no-soportado': navigator.standalone ? 'Este iPhone no las admite (requiere iOS 16.4+)' : 'Abrí la app desde el ícono de inicio para activarlas' }[ep];
+        return `<a href="#" ${ep === 'inactivo' ? 'data-activar-push' : 'data-nada'}>${ic('chispa')}<span>Notificaciones de la app<br><small style="font-weight:500;color:${ep === 'activo' ? 'var(--ok)' : 'var(--g500)'}">${esc(txt)}</small></span>${ep === 'inactivo' ? ic('derecha', 'cv') : ''}</a>`;
+      })()}</div>
       <span class="eyebrow">Acciones</span>
       <div class="tarjeta glass lista" style="margin-top:8px">
         <a href="#" data-resumen>${ic('chispa')}<span>Armar un resumen ahora</span>${ic('derecha', 'cv')}</a>
@@ -1381,9 +1419,19 @@ function cliente(ICONOS) {
     if (t.dataset.cchip) { estado.cChip = estado.cChip === t.dataset.cchip ? null : t.dataset.cchip; return pintar(false); }
     if (t.dataset.pfuente) { estado.pFuente = t.dataset.pfuente; return pintar(false); }
     if (t.dataset.agdia !== undefined) { estado.agDia = t.dataset.agdia || null; return pintar(false); }
-    if ('chorden' in t.dataset) { estado.chOrden = estado.chOrden === 'movidos' ? 'recientes' : 'movidos'; return pintar(false); }
-    if ('chimp' in t.dataset) { estado.chImp = !estado.chImp; return pintar(false); }
-    if (t.dataset.mclase !== undefined) { estado.mClase = t.dataset.mclase || null; return pintar(false); }
+    if ('chorden' in t.dataset) { estado.chOrden = estado.chOrden === 'recientes' ? 'importancia' : 'recientes'; return pintar(false); }
+    if (t.dataset.chfiltro) { estado.chFiltro = t.dataset.chfiltro; return pintar(false); }
+    if (t.dataset.cerrarTema || t.dataset.cerrarChat) {
+      ev.stopPropagation();
+      const chat = t.dataset.chat || t.dataset.cerrarChat;
+      const temaId = t.dataset.cerrarTema;
+      const nodo = t.closest(temaId ? '.tema' : '.chatcard');
+      if (nodo) nodo.classList.add('sale');
+      const r = await api('chats', temaId ? { accion: 'cerrar-tema', chat, tema: temaId } : { accion: 'cerrar-chat', chat }).catch(() => ({}));
+      if (!r.ok) { if (nodo) nodo.classList.remove('sale'); return toast('No se pudo'); }
+      toast(temaId ? 'Listo, no lo muestro más' : 'Listo: vuelve si hay novedades', temaId ? async () => { await api('chats', { accion: 'abrir-tema', chat, tema: temaId }); refrescar(); } : null);
+      return setTimeout(refrescar, 260);
+    }
     if (t.dataset.preguntar) {
       estado.modoAsist = 'preguntar';
       hojaAsistente();
@@ -1438,6 +1486,7 @@ function cliente(ICONOS) {
     if (t.dataset.sug) { const i = $('#hoja input[name=t]'); i.value = t.dataset.sug; i.focus(); return; }
     if ('nada' in t.dataset) { ev.preventDefault(); return; }
     if ('ajustes' in t.dataset) return hojaAjustes();
+    if ('activarPush' in t.dataset) { ev.preventDefault(); await activarPush(); return hojaAjustes(); }
     if ('nuevoCumple' in t.dataset) return hojaNuevoCumple();
     if ('resumen' in t.dataset) { ev.preventDefault(); cerrarHoja(); await api('resumen', {}); return toast('Armando el resumen: llega en un par de minutos'); }
   });
@@ -1517,6 +1566,32 @@ function cliente(ICONOS) {
   else { guardarLocal('fabTip', String(vecesTip + 1)); setTimeout(() => $('#fabtip')?.classList.add('fuera'), 6000); }
   window.addEventListener('hashchange', () => ir(location.hash.slice(1)));
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !estado.sel && !estado.revisar) { refrescar(); } });
+  // Notificaciones de la app (Web Push): en el iPhone funcionan con la app
+  // agregada a la pantalla de inicio y abren la app, no Safari.
+  const b64aBytes = (s) => { const p = '='.repeat((4 - (s.length % 4)) % 4); const b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+  let registroSW = null;
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js', { scope: '/' }).then((r) => { registroSW = r; }).catch(() => {});
+  async function estadoPush() {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'no-soportado';
+    if (Notification.permission === 'denied') return 'bloqueado';
+    const r = registroSW || (await navigator.serviceWorker.ready.catch(() => null));
+    const sub = r && (await r.pushManager.getSubscription().catch(() => null));
+    return sub ? 'activo' : 'inactivo';
+  }
+  async function activarPush() {
+    try {
+      if (!('PushManager' in window)) return toast(/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? 'Primero agregá la app a la pantalla de inicio' : 'Este navegador no admite notificaciones');
+      const permiso = await Notification.requestPermission();
+      if (permiso !== 'granted') return toast('Sin permiso para notificar');
+      const r = registroSW || (await navigator.serviceWorker.ready);
+      const { clave } = await api('push/clave');
+      const sub = (await r.pushManager.getSubscription()) || (await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64aBytes(clave) }));
+      const res = await api('push/suscribir', { suscripcion: sub.toJSON() });
+      toast(res.ok ? '🔔 Listo: las notificaciones abren la app' : 'No se pudo activar');
+      if (res.ok) api('push/probar', {}).catch(() => {});
+    } catch (e) { toast('No se pudo activar las notificaciones'); }
+  }
+
   // Arranque instantáneo: lo último que se vio de Hoy se muestra mientras llega
   // lo nuevo, y después se precargan las otras pestañas para que abran al toque.
   try { const c = JSON.parse(leerLocal('cache:hoy') || 'null'); if (c && c.pendientes) { estado.hoy = c; viejo.add('hoy'); } } catch {}
@@ -1551,4 +1626,24 @@ ${dock('cumples', 'cumples', 'Cumples')}
 <script>(${cliente.toString()})(${JSON.stringify(ICONOS)});</script></body></html>`;
 }
 
-module.exports = { paginaApp, manifiesto, ICONO_PNG, cliente };
+// Service worker: recibe las notificaciones Web Push y, al tocarlas, abre la
+// app instalada (en el iPhone, una notificación de ntfy abre Safari; esta no).
+const SERVICE_WORKER = `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (_) { d = { titulo: e.data ? e.data.text() : 'BotWP' }; }
+  e.waitUntil(self.registration.showNotification(d.titulo || 'BotWP', { body: d.cuerpo || '', icon: '/icono.png', badge: '/icono.png', tag: d.tag || undefined, data: { url: d.url || '/app' } }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '/app';
+  e.waitUntil((async () => {
+    if (/^https?:/.test(url) && !url.startsWith(self.location.origin)) return self.clients.openWindow(url);
+    const ventanas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const v of ventanas) { if ('focus' in v) { await v.focus(); if ('navigate' in v) return v.navigate(url); return; } }
+    return self.clients.openWindow(url);
+  })());
+});`;
+
+module.exports = { paginaApp, manifiesto, ICONO_PNG, cliente, SERVICE_WORKER };

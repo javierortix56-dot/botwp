@@ -341,7 +341,7 @@ Para cada correo decidí la clase:
 - "vencimiento": un pago, factura, cuota, resumen de tarjeta o trámite con fecha de vencimiento.
 - "evento": un turno, reunión, acto, viaje o reserva con fecha.
 - "info": información útil pero sin acción (envío en camino, compra confirmada, comunicado).
-- "descartar": publicidad, newsletters, notificaciones automáticas sin importancia, códigos de verificación, alertas de inicio de sesión.
+- "descartar": publicidad, newsletters, notificaciones automáticas sin importancia, códigos de verificación, alertas de inicio de sesión, y avisos de plataformas y servicios (GitHub, deploys, redes sociales, apps, "tu pedido fue visto") salvo que pidan algo concreto y urgente a ${yo}.
 titulo: una frase corta y concreta de lo que hay que hacer o lo que pasa, con monto y entidad si aparecen (ej: "Pagar resumen Visa $185.000", "Turno pediatra de Helena"). Nunca escribas "el dueño".
 fecha_limite: "YYYY-MM-DD" o "YYYY-MM-DD HH:MM" si hay vencimiento o fecha del evento; si no, null. Las fechas relativas se calculan desde la fecha del correo.
 Respondé SOLO un array JSON: [{"n":0,"clase":"vencimiento","titulo":"...","fecha_limite":"2026-12-10"}]

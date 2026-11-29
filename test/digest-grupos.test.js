@@ -48,7 +48,7 @@ const stubs = {
   dotenv: { config() {} },
   'node-cron': { schedule(expr, fn) { capturas.crons.push({ expr, fn }); } },
   qrcode: {},
-  https: { request(opciones, cb) { const envio = { headers: opciones.headers, cuerpo: '' }; capturas.ntfy.push(envio); return { on() {}, write(b) { envio.cuerpo += b; }, end() { cb && cb({ statusCode: 200, resume() {} }); } }; } },
+  https: { request(opciones, cb) { const envio = { headers: opciones.headers, hostname: opciones.hostname, path: opciones.path, cuerpo: '', raw: Buffer.alloc(0) }; (opciones.hostname === 'ntfy.sh' ? capturas.ntfy : (capturas.push = capturas.push || [])).push(envio); const sumar = (b) => { if (b) { envio.cuerpo += b; envio.raw = Buffer.concat([envio.raw, Buffer.from(b)]); } }; return { on() {}, write: sumar, end(b) { sumar(b); cb && cb({ statusCode: 201, resume() {} }); } }; } },
   http: { createServer(h) { capturas.handler = h; return { on() {}, listen(_p, cb) { cb && cb(); } }; } },
   '@libsql/client': { createClient: clienteSqlite },
   '@whiskeysockets/baileys': { initAuthCreds() { return {}; }, BufferJSON: {}, proto: {} },
@@ -83,7 +83,7 @@ const stubs = {
     },
     analizarIndividuales: async (msgs, _contactos, opciones) => {
       capturas.opcionesIndividuales = opciones;
-      return { conversaciones: [{ chatId: 'p@s.whatsapp.net', chatNombre: 'Pedro', temas: [{ ...item(1), clase: null, rubro: null, resumen: 'Pregunta si vas el sábado', esperando_respuesta: false }], menores: [{ ...item(2), relevancia: 1, resumen: 'Te saludó' }], cerrados: [] }], idsProcesados: msgs.filter((m) => !m.solo_contexto).map((m) => m.id), errores: 0 };
+      return { conversaciones: [{ chatId: 'p@s.whatsapp.net', chatNombre: 'Pedro', temas: [{ ...item(1), clase: null, rubro: null, resumen: 'Pregunta si vas el sábado', esperando_respuesta: false }, { ...item(1), tema: 'Asado', clase: null, rubro: null, tipo: 'info', estado: 'informativo', relevancia: 2, para_mi: false, resumen: 'JO y Pedro acordaron hacer un asado mañana a la noche', fecha_limite: sumar(1) }], menores: [{ ...item(2), relevancia: 1, resumen: 'Te saludó' }], cerrados: [] }], idsProcesados: msgs.filter((m) => !m.solo_contexto).map((m) => m.id), errores: 0 };
     },
     generarTitular: async () => 'Hoy vence la autorización.',
     filtrarEsperandoRespuesta: async (chats) => chats.filter((c) => /perfumes/.test(c.mensajes.at(-1).cuerpo)).map((c) => ({ chatId: c.chatId, que_pedi: 'Le pediste que te traiga dos perfumes Clinique' })),
@@ -198,13 +198,14 @@ test('el digest arma pendientes numerados de WhatsApp, Gmail y chats sin respond
   const id = (re) => pend.find((p) => re.test(p.titulo))?.id;
   const [aut, visa, pedro, acto] = [id(/autorización/), id(/Visa/), id(/sábado/), id(/Acto/)];
   assert.ok(aut && visa && pedro && acto, `se guardaron los pendientes: ${pend.map((p) => p.titulo).join(' | ')}`);
-  assert.equal(pend.length, 4, 'la promo de Gmail se descarta');
+  assert.equal(pend.filter((p) => !/asado/i.test(p.titulo)).length, 4, 'la promo de Gmail se descarta');
+  assert.ok(pend.some((p) => p.tipo === 'evento' && /asado/i.test(p.titulo)), 'el asado acordado en un chat individual queda como plan');
 
   assert.match(texto, /_Hoy vence la autorización\._/);
   assert.match(texto, new RegExp(`📌 \\*Para resolver\\*\\n\\*${aut}\\* 🔴 ⚠️ \\*HOY\\* Firmar la autorización de la salida _\\(5° GRADO MIXTO · Seño\\)_`));
   assert.match(texto, new RegExp(`\\*${visa}\\* 💰 🗓️ \\*[a-zé]+ \\d+/\\d+\\* Pagar resumen Visa \\$185\\.000 _\\(📧 Visa\\)_`));
   assert.match(texto, new RegExp(`\\*${pedro}\\* 💬 Pregunta si vas el sábado _\\(Pedro\\)_`));
-  assert.match(texto, /📅 \*Próximos 7 días\*\n• \*mañana 09:00\* — Acto de fin de año a las 9 _\(5° GRADO MIXTO\)_\n• \*[a-zé]+ \d+\/\d+ 18:30\* — Dentista _\(📆 Calendar\)_/);
+  assert.match(texto, /📅 \*Próximos 7 días\*\n(?:• .*\n)?• \*mañana 09:00\* — Acto de fin de año a las 9 _\(5° GRADO MIXTO\)_\n(?:• .*\n)?• \*[a-zé]+ \d+\/\d+ 18:30\* — Dentista _\(📆 Calendar\)_/);
   assert.match(texto, /🎂 \*Cumpleaños\*\n_¿Te importan\?/);
   assert.match(texto, /· Mamá — \*HOY\*\n.*· Contacto de Facebook — \*mañana\*/);
   assert.match(texto, /· Lucía — 20\/11 · _visto en 5° GRADO MIXTO_/, 'cumpleaños detectado en WhatsApp');
@@ -668,6 +669,83 @@ test('Ocultos en tus chats: solo los de la limpieza automática, y no vuelve a p
   c = JSON.parse((await llamar('/api/cumples')).body).cumples;
   assert.equal(c.find((x) => x.id === a1.id).autoOculto, false, '«dejarlos ocultos»: no vuelve a preguntar');
   assert.equal(c.find((x) => x.id === a1.id).interesa, 0);
+});
+
+test('Chats: el plan de un chat individual va a la agenda; lo vivo primero; cerrar temas; mails automáticos fuera', async () => {
+  const asado = (await db.obtenerPendientes({ estado: 'todos' })).find((p) => /asado/i.test(p.titulo));
+  assert.ok(asado && asado.tipo === 'evento', 'el asado acordado con Pedro quedó como plan para confirmar');
+
+  await db.guardarResumenChat({ chatId: 'santi@s.whatsapp.net', nombre: 'Santi', tipo: 'persona', temas: [
+    { texto: 'Acordaron picada el viernes a las 20', relevancia: 2, fecha: '2020-01-01 20:00' },
+    { texto: 'Santi te pide el pan dulce de Famiq', relevancia: 3, para_mi: true, pendiente: true, tipo: 'accion', de: 'Santi' },
+    { texto: 'Compartió un video de un recital', relevancia: 1 },
+  ] });
+  await db.guardarResumenChat({ chatId: 'dcos@s.whatsapp.net', nombre: 'Dcos', tipo: 'persona', temas: [{ texto: 'Charlaron del calor', relevancia: 1 }] });
+  const c = JSON.parse((await llamar('/api/chats')).body);
+  const santi = c.chats.find((x) => x.nombre === 'Santi');
+  assert.ok(santi, 'Santi tiene algo vivo');
+  const primeroSinVos = c.chats.findIndex((x) => !x.vos);
+  assert.ok(primeroSinVos === -1 || c.chats.findIndex((x) => x.nombre === 'Santi') < primeroSinVos, 'los chats con algo para vos van primero');
+  assert.ok(!santi.temas.some((t) => /picada/.test(t.texto)), 'lo que ya pasó no se muestra');
+  assert.equal(santi.temas[0].cat, 'vos');
+  assert.ok(c.quietos.some((x) => x.nombre === 'Dcos') && !c.chats.some((x) => x.nombre === 'Dcos'), 'solo charla: va a «sin novedades»');
+  const pan = santi.temas.find((t) => /pan dulce/.test(t.texto));
+  assert.equal(JSON.parse((await llamar('/api/chats', 'POST', JSON.stringify({ accion: 'cerrar-tema', chat: santi.id, tema: pan.id }))).body).ok, true);
+  const c2 = JSON.parse((await llamar('/api/chats')).body);
+  assert.ok(!(c2.chats.find((x) => x.nombre === 'Santi')?.temas || []).some((t) => /pan dulce/.test(t.texto)), 'cerrado: no se muestra más');
+  await llamar('/api/chats', 'POST', JSON.stringify({ accion: 'abrir-tema', chat: santi.id, tema: pan.id }));
+  assert.ok(JSON.parse((await llamar('/api/chats')).body).chats.find((x) => x.nombre === 'Santi').temas.some((t) => /pan dulce/.test(t.texto)), 'deshacer lo trae de vuelta');
+
+  await llamar('/ingesta', 'POST', JSON.stringify({ correos: [{ id: 'gh1', de: 'GitHub <notifications@github.com>', asunto: 'Re: PR #55', texto: 'merged', fecha: new Date().toISOString() }] }), { cookie: null, headers: { 'x-clave': 'clave-de-prueba' } });
+  await db.anotarCorreo('gh1', 'info', 'GitHub PR mergeado');
+  const c3 = JSON.parse((await llamar('/api/chats')).body);
+  assert.ok(![...c3.mails, ...c3.mailsOtros].some((m) => /GitHub/.test(m.resumen)), 'un aviso automático de GitHub no aparece');
+});
+
+test('Web Push: cifrado aes128gcm que el teléfono puede descifrar y firma VAPID válida; reemplaza a ntfy', async () => {
+  const crypto = require('crypto');
+  const ua = crypto.createECDH('prime256v1');
+  const uaPub = ua.generateKeys();
+  const auth = crypto.randomBytes(16);
+  const b64u = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const { clave } = JSON.parse((await llamar('/api/push/clave')).body);
+  assert.equal(Buffer.from(clave.replace(/-/g, '+').replace(/_/g, '/'), 'base64').length, 65, 'clave pública P-256 sin comprimir');
+  const ok = JSON.parse((await llamar('/api/push/suscribir', 'POST', JSON.stringify({ suscripcion: { endpoint: 'https://push.ejemplo.com/s/abc', keys: { p256dh: b64u(uaPub), auth: b64u(auth) } } }))).body);
+  assert.equal(ok.ok, true);
+  capturas.push = [];
+  capturas.ntfy.length = 0;
+  assert.equal(JSON.parse((await llamar('/api/push/probar', 'POST', '{}')).body).ok, true);
+  const env = capturas.push.at(-1);
+  assert.equal(env.hostname, 'push.ejemplo.com');
+  assert.equal(env.headers['Content-Encoding'], 'aes128gcm');
+  // Descifrar como el teléfono (RFC 8291).
+  const body = env.raw;
+  const sal = body.subarray(0, 16); const idlen = body[20]; const asPub = body.subarray(21, 21 + idlen); const cifrado = body.subarray(21 + idlen);
+  const hmac = (k, d) => crypto.createHmac('sha256', k).update(d).digest();
+  const ikm = hmac(hmac(auth, ua.computeSecret(asPub)), Buffer.concat([Buffer.from('WebPush: info\0'), uaPub, asPub, Buffer.from([1])]));
+  const prk = hmac(sal, ikm);
+  const cek = hmac(prk, Buffer.concat([Buffer.from('Content-Encoding: aes128gcm\0'), Buffer.from([1])])).subarray(0, 16);
+  const nonce = hmac(prk, Buffer.concat([Buffer.from('Content-Encoding: nonce\0'), Buffer.from([1])])).subarray(0, 12);
+  const d = crypto.createDecipheriv('aes-128-gcm', cek, nonce);
+  d.setAuthTag(cifrado.subarray(-16));
+  const plano = Buffer.concat([d.update(cifrado.subarray(0, -16)), d.final()]);
+  assert.equal(plano.at(-1), 2, 'delimitador del último registro');
+  const datos = JSON.parse(plano.subarray(0, -1).toString());
+  assert.match(datos.titulo, /Notificaciones activas/);
+  assert.equal(datos.url, '/app', 'el toque abre la app (ruta interna)');
+  // Firma VAPID.
+  const [, t, k] = /vapid t=([^,]+), k=(.+)/.exec(env.headers.Authorization);
+  const [h, p, s] = t.split('.');
+  const der = Buffer.concat([Buffer.from('3059301306072a8648ce3d020106082a8648ce3d030107034200', 'hex'), Buffer.from(k.replace(/-/g, '+').replace(/_/g, '/'), 'base64')]);
+  const pub = crypto.createPublicKey({ key: der, format: 'der', type: 'spki' });
+  assert.ok(crypto.verify('sha256', Buffer.from(`${h}.${p}`), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64')), 'firma ES256 válida');
+  assert.equal(JSON.parse(Buffer.from(p.replace(/-/g, '+').replace(/_/g, '/'), 'base64')).aud, 'https://push.ejemplo.com');
+  // Con la app suscripta, los avisos van por Web Push y no por ntfy.
+  capturas.ntfy.length = 0;
+  capturas.push = [];
+  await comando('semana');
+  await new Promise((r) => setTimeout(r, 50));
+  assert.ok(capturas.push.length >= 1 && capturas.ntfy.length === 0, 'sale por la app, no por ntfy');
 });
 
 test('/reporte muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {
