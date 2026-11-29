@@ -777,18 +777,21 @@ async function analizarAhora(motivo = 'programado') {
       const nuevos = todos.filter((m) => !m.solo_contexto).length;
       if (nuevos) {
         const lote = await analizarLote(todos, motivo, { sincronizar: true });
-        await marcarProcesados(lote.idsProcesados);
-        const hechos = new Set(lote.idsProcesados);
-        const fallidos = todos.filter((m) => !m.solo_contexto && !hechos.has(m.id)).map((m) => m.id);
-        const gem = usoGemini();
-        if (fallidos.length && gem.total < gem.limite) await registrarFallos(fallidos, config.resumen?.max_intentos ?? 3);
+        // Primero se guarda lo leído para el próximo resumen; recién si eso salió
+        // bien se dan por leídos los mensajes (si no, se vuelven a leer después).
         const acum = (await obtenerAjuste('acumulado_brief')) || {};
-        await guardarAjuste('acumulado_brief', {
+        const guardado = await guardarAjuste('acumulado_brief', {
           resumenesChats: fusionarResumenes([...(acum.resumenesChats || []), ...lote.resumenesChats]).slice(-40),
           coincidencias: [...(acum.coincidencias || []), ...lote.coincidencias].slice(-40),
           detalle: [acum.detalle, lote.detalle].filter(Boolean).join('\n\n').slice(-60000) || null,
           mensajes: (Number(acum.mensajes) || 0) + lote.idsProcesados.length,
         });
+        if (guardado === false) throw new Error('no se pudo guardar lo leído para el próximo resumen; los mensajes quedan sin leer');
+        await marcarProcesados(lote.idsProcesados);
+        const hechos = new Set(lote.idsProcesados);
+        const fallidos = todos.filter((m) => !m.solo_contexto && !hechos.has(m.id)).map((m) => m.id);
+        const gem = usoGemini();
+        if (fallidos.length && gem.total < gem.limite) await registrarFallos(fallidos, config.resumen?.max_intentos ?? 3);
       }
       await detectarCumplesEnChats().catch((err) => console.error(`[Lectura] Error detectando cumpleaños:`, err.message));
       await sugerirCumplesDeChats().catch(() => 0);
