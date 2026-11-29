@@ -6,6 +6,11 @@ const OFFSET_AR = 3 * 3600; // Argentina, UTC-3 sin horario de verano
 const FUENTES = { wa: 'WhatsApp', gmail: 'Gmail', sin_responder: 'Sin responder', manual: 'Tus recordatorios' };
 const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
+// Desde esta fecha la base guarda si un mensaje es propio (es_propio). Antes la
+// columna vale 0 para todo y no se puede distinguir lo recibido de lo enviado:
+// esos mensajes no entran en la actividad (en 90 días sí caen dentro del período).
+const SEGUIMIENTO_PROPIO = Date.parse('2026-09-16T03:00:00Z') / 1000;
+
 // Fecha local (AAAA-MM-DD) de un timestamp en segundos.
 function diaLocal(ts) {
   return new Date((Number(ts) - OFFSET_AR) * 1000).toISOString().slice(0, 10);
@@ -99,8 +104,10 @@ function analizarPendientes(pendientes, { ahora, dias, hoy }) {
  * calor por día y hora, y cuánto tardás en contestar en los individuales
  * (desde el primer mensaje que te mandan hasta tu respuesta, tope 7 días).
  */
-function analizarActividad(mensajes, { dias, hoy }) {
-  const lista = [...(mensajes || [])].sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
+function analizarActividad(mensajes, { dias, hoy, desde = SEGUIMIENTO_PROPIO, ahora }) {
+  const lista = [...(mensajes || [])].filter((m) => Number(m.timestamp) >= desde).sort((a, b) => Number(a.timestamp) - Number(b.timestamp));
+  // Días que realmente cubre la actividad (puede ser menos que el período).
+  const diasReales = ahora ? Math.max(1, Math.min(dias, Math.ceil((ahora - Math.max(desde, ahora - dias * 86400)) / 86400))) : dias;
   const recibidos = lista.filter((m) => !Number(m.es_propio));
   const enviados = lista.length - recibidos.length;
 
@@ -141,7 +148,8 @@ function analizarActividad(mensajes, { dias, hoy }) {
   return {
     recibidos: recibidos.length,
     enviados,
-    porDia: dias ? Math.round(recibidos.length / dias) : 0,
+    porDia: diasReales ? Math.round(recibidos.length / diasReales) : 0,
+    diasReales,
     serie,
     topChats,
     calor,
@@ -203,9 +211,9 @@ function insights({ pendientes: p, actividad: a, cumples: c, dias }) {
 function calcular({ pendientes, mensajes, cumples, ahora = Math.floor(Date.now() / 1000), dias = 30, proximoCumple }) {
   const hoy = diaLocal(ahora);
   const p = analizarPendientes(pendientes, { ahora, dias, hoy });
-  const a = analizarActividad(mensajes, { dias, hoy });
+  const a = analizarActividad(mensajes, { dias, hoy, ahora });
   const c = analizarCumples(cumples, { hoy, proximoCumple });
   return { dias, pendientes: p, actividad: a, cumples: c, insights: insights({ pendientes: p, actividad: a, cumples: c, dias }) };
 }
 
-module.exports = { calcular, analizarPendientes, analizarActividad, analizarCumples, insights, cortes, diaLocal, mediana };
+module.exports = { SEGUIMIENTO_PROPIO, calcular, analizarPendientes, analizarActividad, analizarCumples, insights, cortes, diaLocal, mediana };

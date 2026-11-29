@@ -71,3 +71,13 @@ test('cumpleaños por mes e insights', () => {
   assert.ok(todo.insights.some((i) => /sin marcar/.test(i.texto)));
   assert.ok(todo.insights.every((i) => ['bien', 'ojo', 'neutro'].includes(i.tono)));
 });
+
+test('actividad: lo anterior al 16/9/2026 (sin dato de quién lo escribió) no se cuenta', () => {
+  const viejo = an.SEGUIMIENTO_PROPIO - D;
+  const r = an.analizarActividad([
+    { chat_id: 'g@g.us', chat_nombre: 'Grupo', es_propio: 0, timestamp: viejo },
+    { chat_id: 'g@g.us', chat_nombre: 'Grupo', es_propio: 0, timestamp: AHORA - D },
+  ], { dias: 90, hoy: '2026-12-01', ahora: AHORA });
+  assert.equal(r.recibidos, 1);
+  assert.ok(r.diasReales < 90 && r.diasReales >= 76, `días reales ${r.diasReales}`);
+});

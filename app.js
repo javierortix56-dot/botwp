@@ -566,7 +566,7 @@ function cliente(ICONOS) {
       </div>
 
       <div class="seccion"><span class="eyebrow">Tus chats</span></div>
-      <div class="tarjeta glass grafico"><h3>Mensajes recibidos</h3><p>${a.recibidos} en ${d.dias} días</p>${area(a.serie, 'recibidos')}</div>
+      <div class="tarjeta glass grafico"><h3>Mensajes recibidos</h3><p>${a.recibidos} en ${a.diasReales < d.dias ? `${a.diasReales} días (antes del 16/9 no se distinguía lo tuyo de lo recibido)` : `${d.dias} días`}</p>${area(a.serie, 'recibidos')}</div>
       ${a.topChats.length ? `<div class="tarjeta glass grafico" style="margin-top:10px"><h3>Dónde se habla más</h3><p>Mensajes recibidos por chat</p>${a.topChats.map((x) => `<div class="hbar"><span class="n">${x.grupo ? '👥 ' : ''}${esc(x.nombre)}</span><span class="b"><i style="width:${Math.round((x.n / maxChat) * 100)}%"></i></span><span class="c">${x.n}</span></div>`).join('')}</div>` : ''}
       <div class="tarjeta glass grafico" style="margin-top:10px"><h3>Cuándo te escriben</h3><p>${a.pico ? `Pico: ${esc(a.pico.dia)} a las ${a.pico.hora} h` : 'Sin datos todavía'}</p>${calor(a.calor)}</div>
 
