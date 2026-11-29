@@ -517,6 +517,18 @@ test('Chats y mails, ocultar eventos, acciones masivas, limpieza de cumpleaños 
   assert.equal(hoy2.cumples.importan.find((c) => c.nombre === 'Mamá').wa, 'https://wa.me/5491177770000', 'la tarjeta tiene botón Saludar');
 });
 
+test('Pendientes trae la agenda de 30 días y el origen; tu propio cumpleaños no aparece para marcar', async () => {
+  const p = JSON.parse((await llamar('/api/pendientes')).body);
+  assert.ok(Array.isArray(p.agenda), 'agenda para la pestaña Pendientes');
+  assert.ok(p.abiertos.every((x) => typeof x.fuente === 'string'));
+  const yo = cfgEnUso.nombre_completo;
+  cfgEnUso.nombre_completo = 'Yo Mismo';
+  await db.guardarCumple({ clave: 'yo', nombre: 'Yo Mismo', dia: 3, mes: 3, fuente: 'iphone' });
+  const c = JSON.parse((await llamar('/api/cumples')).body);
+  assert.ok(!c.cumples.some((x) => x.nombre === 'Yo Mismo'));
+  cfgEnUso.nombre_completo = yo;
+});
+
 test('/reporte muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {
   const detalle = (await db.obtenerReportes(30)).find((r) => r.tipo === 'detalle');
   const ok = await llamar(`/reporte?id=${detalle.id}`);

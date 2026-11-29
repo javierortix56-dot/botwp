@@ -600,7 +600,7 @@ async function armarBrief({ etiqueta = '', resumenesChats = [], coincidencias = 
   const pend = asistente.seccionPendientes(abiertos, { hoy, max: cfg.max_pendientes ?? 15, nuevoDesde });
   const eventos = eventosAgenda(abiertos, agendaG, ocultos);
   const agenda = asistente.seccionAgenda(eventos, { hoy, dias: cfg.dias_agenda ?? 7 });
-  const secCumples = asistente.seccionCumples(cumples, { hoy, dias: cfg.dias_cumples ?? 7, recienDesde: nuevoDesde || Math.floor(Date.now() / 1000) - 86400 });
+  const secCumples = asistente.seccionCumples(cumples.filter((c) => !esMiCumple(c)), { hoy, dias: cfg.dias_cumples ?? 7, recienDesde: nuevoDesde || Math.floor(Date.now() / 1000) - 86400 });
   const grupos = asistente.seccionGruposCorta(resumenesChats, { maxPorGrupo: cfg.temas_por_grupo ?? 3, hoy, marcaFecha: formato.marcaFecha });
   const intereses = formatearIntereses(coincidencias);
 
@@ -677,7 +677,7 @@ async function aplicarComando(c) {
       return [p.texto, a].filter(Boolean).join('\n\n');
     }
     case 'cumples': {
-      const s = asistente.seccionCumples(await obtenerCumples(), { hoy, dias: 30, maxSinMarcar: 15 });
+      const s = asistente.seccionCumples((await obtenerCumples()).filter((c) => !esMiCumple(c)), { hoy, dias: 30, maxSinMarcar: 15 });
       return s || '🎂 No hay cumpleaños en los próximos 30 días. Podés agregar uno: *cumple Martín 14/3*.';
     }
     case 'app':
@@ -1096,7 +1096,7 @@ function etiquetaFecha(fecha, hoy) {
 }
 
 function pendienteParaApp(p, hoy) {
-  return { id: Number(p.id), tipo: p.tipo, titulo: p.titulo, origen: p.origen || '', fecha: p.fecha_limite || null, ...etiquetaFecha(p.fecha_limite, hoy) };
+  return { id: Number(p.id), tipo: p.tipo, fuente: p.fuente || '', titulo: p.titulo, origen: p.origen || '', fecha: p.fecha_limite || null, ...etiquetaFecha(p.fecha_limite, hoy) };
 }
 
 function cumpleParaApp(c, hoy) {
@@ -1125,19 +1125,30 @@ function linkWhatsApp(nombre, contactos) {
   return hallados.length === 1 ? `https://wa.me/${hallados[0].split('@')[0]}` : null;
 }
 
+/** Agenda (WhatsApp, Gmail, Calendar e iPhone) de hoy a `dias` días, sin repetidos ni ocultos. */
+function agendaParaApp(abiertos, agendaG, ocultos, hoy, dias) {
+  const hasta = asistente.sumarDias(hoy, dias);
+  const vistos = new Set();
+  return eventosAgenda(abiertos, agendaG, ocultos)
+    .filter((e) => { const iso = String(e.fecha).slice(0, 10); return iso >= hoy && iso <= hasta; })
+    .sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)))
+    .filter((e) => { const k = `${String(e.fecha).slice(0, 10)}|${asistente.normalizarNombre(e.titulo).slice(0, 40)}`; if (vistos.has(k)) return false; vistos.add(k); return true; })
+    .map((e) => ({ clave: claveEvento(e.fecha, e.titulo), titulo: e.titulo, origen: e.origen || '', dia: String(e.fecha).slice(0, 10), diaTexto: asistente.fechaCorta(String(e.fecha).slice(0, 10)), hora: String(e.fecha).slice(11, 16), ...etiquetaFecha(e.fecha, hoy) }));
+}
+
+/** Tu propio cumpleaños (config.nombre_completo) no se muestra como uno más para marcar. */
+function esMiCumple(c) {
+  const yo = String(config.nombre_completo || '').trim();
+  return Boolean(yo) && asistente.normalizarNombre(c.nombre) === asistente.normalizarNombre(yo);
+}
+
 async function datosHoy() {
   const hoy = asistente.hoyISO();
   const ahora = Math.floor(Date.now() / 1000);
   const [abiertos, agendaG, cumples, brief, ultimo, paraSemana, ocultos, contactos] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples(), obtenerAjuste('ultimo_brief'), ultimoReporte('digest'), obtenerPendientesParaAnalisis(ahora - 14 * 86400), obtenerEventosOcultos(), obtenerContactos().catch(() => new Map())]);
   const semana = analitica.analizarPendientes(paraSemana, { ahora, dias: 7, hoy });
-  const hasta = asistente.sumarDias(hoy, 7);
-  const vistos = new Set();
-  const agenda = eventosAgenda(abiertos, agendaG, ocultos)
-    .filter((e) => { const iso = String(e.fecha).slice(0, 10); return iso >= hoy && iso <= hasta; })
-    .sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)))
-    .filter((e) => { const k = `${String(e.fecha).slice(0, 10)}|${asistente.normalizarNombre(e.titulo).slice(0, 40)}`; if (vistos.has(k)) return false; vistos.add(k); return true; })
-    .map((e) => ({ clave: claveEvento(e.fecha, e.titulo), titulo: e.titulo, origen: e.origen || '', dia: String(e.fecha).slice(0, 10), diaTexto: asistente.fechaCorta(String(e.fecha).slice(0, 10)), hora: String(e.fecha).slice(11, 16), ...etiquetaFecha(e.fecha, hoy) }));
-  const lista = cumples.map((c) => cumpleParaApp(c, hoy));
+  const agenda = agendaParaApp(abiertos, agendaG, ocultos, hoy, 7);
+  const lista = cumples.filter((c) => !esMiCumple(c)).map((c) => cumpleParaApp(c, hoy));
   // Para los cumpleaños de esta semana, un link para saludar por WhatsApp si la
   // persona está en tus contactos.
   for (const c of lista) if (c.dias <= 7) c.wa = linkWhatsApp(c.nombre, contactos);
@@ -1189,9 +1200,10 @@ async function manejarApi(ruta, metodo, req, res, url) {
   }
 
   if (ruta === '/api/pendientes' && metodo === 'GET') {
-    const [abiertos, cerrados] = await Promise.all([obtenerPendientes(), obtenerPendientesCerrados(14, 30)]);
+    const [abiertos, cerrados, agendaG, ocultos] = await Promise.all([obtenerPendientes(), obtenerPendientesCerrados(14, 30), obtenerAgendaGoogle(), obtenerEventosOcultos()]);
     return responderJSON(res, {
       abiertos: asistente.ordenarPendientes(abiertos, hoy).map((p) => pendienteParaApp(p, hoy)),
+      agenda: agendaParaApp(abiertos, agendaG, ocultos, hoy, 30),
       cerrados: cerrados.map((p) => ({ id: Number(p.id), titulo: p.titulo, estado: p.estado })),
     });
   }
@@ -1248,7 +1260,7 @@ async function manejarApi(ruta, metodo, req, res, url) {
   }
 
   if (ruta === '/api/cumples' && metodo === 'GET') {
-    return responderJSON(res, { cumples: (await obtenerCumples()).map((c) => cumpleParaApp(c, hoy)).sort((a, b) => a.dias - b.dias) });
+    return responderJSON(res, { cumples: (await obtenerCumples()).filter((c) => !esMiCumple(c)).map((c) => cumpleParaApp(c, hoy)).sort((a, b) => a.dias - b.dias) });
   }
   if (ruta === '/api/cumples' && metodo === 'POST') {
     if (['si', 'no', 'nada'].includes(cuerpo.accion)) {
