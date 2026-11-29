@@ -642,6 +642,17 @@ test('Auditoría de cumpleaños: unifica repetidos y deja elegir cuando los cale
   const c2 = JSON.parse((await llamar('/api/cumples')).body);
   assert.equal(c2.cumples.filter((x) => x.nombre === 'Laura Sosa').length, 1);
   assert.ok(!c2.conflictos.some((x) => x.nombre === 'Laura Sosa'));
+  // Mismo nombre, dos personas (padre e hijo): «son distintas» y no se juntan más.
+  await db.guardarCumple({ clave: 'g:jo1', nombre: 'Javier De Jesus Ortiz Restrepo', dia: 12, mes: 2, fuente: 'google' });
+  await db.guardarCumple({ clave: 'i:jo2', nombre: 'Javier De Jesus Ortizrestrepo', dia: 13, mes: 12, fuente: 'iphone' });
+  const c3 = JSON.parse((await llamar('/api/cumples')).body);
+  const jo = c3.conflictos.find((x) => /Ortiz/.test(x.nombre));
+  assert.ok(jo, 'apellidos pegados: lo detecta como la misma persona');
+  assert.equal(JSON.parse((await llamar('/api/cumples', 'POST', JSON.stringify({ accion: 'distintos', ids: jo.ids }))).body).ok, true);
+  await llamar('/api/analizar', 'POST', '{}');
+  const c4 = JSON.parse((await llamar('/api/cumples')).body);
+  assert.ok(!c4.conflictos.some((x) => /Ortiz/.test(x.nombre)), 'ya no pregunta');
+  assert.equal(c4.cumples.filter((x) => /Ortiz ?Restrepo|Ortizrestrepo/.test(x.nombre)).length, 2, 'y quedan los dos');
 });
 
 test('/reporte muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {

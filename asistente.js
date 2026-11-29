@@ -548,20 +548,36 @@ const esCalendario = (c) => ['manual', 'google', 'iphone'].includes(c.fuente);
 function palabrasNombre(n) {
   return normalizarNombre(nombreDeCumple(n).replace(/\(.*?\)/g, ' ')).split(' ').filter(Boolean);
 }
+// Dos palabras coinciden si son iguales o si una es la inicial de la otra
+// («J.» y «Jesús»).
+const mismaPalabra = (x, y) => x === y || (x.length === 1 && y.startsWith(x)) || (y.length === 1 && x.startsWith(y));
 function mismaPersonaCumple(a, b) {
   if (!a.length || !b.length) return false;
   if (a.join(' ') === b.join(' ')) return true;
+  // Apellidos pegados: «Ortizrestrepo» = «Ortiz Restrepo».
+  if (a.length >= 2 && b.length >= 2 && a.join('') === b.join('')) return true;
   const [corto, largo] = a.length <= b.length ? [a, b] : [b, a];
-  return corto.length >= 2 && corto[0] === largo[0] && corto.every((t) => largo.includes(t));
+  if (corto.length < 2 || corto[0] !== largo[0]) return false;
+  // Cada palabra del nombre corto aparece en el largo (o es su inicial), y al
+  // menos dos son palabras completas (no alcanza con «Juan J.»).
+  const usadas = new Set();
+  for (const t of corto) {
+    const i = largo.findIndex((l, k) => !usadas.has(k) && mismaPalabra(t, l));
+    if (i < 0) return false;
+    usadas.add(i);
+  }
+  return corto.filter((t) => t.length > 1).length >= 2;
 }
-function auditarCumples(cumples) {
+function auditarCumples(cumples, { separados = [] } = {}) {
   const lista = (cumples || []).filter((c) => c && c.id && !c.duplicado_de);
+  // Grupos que JO marcó como personas distintas: no se vuelven a juntar.
+  const distintos = (a2, b2) => separados.some((g) => g.includes(Number(a2.id)) && g.includes(Number(b2.id)));
   const pal = lista.map((c) => palabrasNombre(c.nombre));
   const padre = lista.map((_, i) => i);
   const raiz = (i) => (padre[i] === i ? i : (padre[i] = raiz(padre[i])));
   for (let i = 0; i < lista.length; i++) {
     for (let j = i + 1; j < lista.length; j++) {
-      if (mismaPersonaCumple(pal[i], pal[j])) padre[raiz(j)] = raiz(i);
+      if (mismaPersonaCumple(pal[i], pal[j]) && !distintos(lista[i], lista[j])) padre[raiz(j)] = raiz(i);
     }
   }
   const grupos = new Map();
