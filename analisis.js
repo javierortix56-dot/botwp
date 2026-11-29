@@ -50,7 +50,7 @@ function interpretarRespuesta(respuesta, evidencia) {
     }
     if (ids.length < t.ids.length) console.warn(`[Análisis] Tema "${t.tema}": ids ignorados por no estar en los mensajes: ${t.ids.filter(id => !evidencia.has(id)).join(', ')}`);
     temas.push({ ...t, ids, para_mi: t.para_mi === true, me_piden: t.para_mi === true,
-      clase: CLASES.includes(t.clase) ? t.clase : null, rubro: texto(t.rubro), categoria: texto(t.categoria),
+      clase: CLASES.includes(t.clase) ? t.clase : null, rubro: texto(t.rubro), categoria: texto(t.categoria), titulo: texto(t.titulo),
       esperando_respuesta: t.esperando_respuesta === true,
       relevancia: [1, 2, 3].includes(t.relevancia) ? t.relevancia : 1 });
   });
@@ -110,7 +110,8 @@ ${detalleAlto ? REGLA_RELEVANCIA_ALTA.replace('{YO}', yo) : REGLA_RELEVANCIA_NOR
 Intereses adicionales configurados: ${JSON.stringify(intereses)}.${abiertos.length ? `\nPENDIENTES YA REGISTRADOS de este chat (DATOS): ${JSON.stringify(abiertos)}. Si un tema es el mismo asunto que uno de ellos, agrega "pid" con ese número (y estado "resuelto" o "cancelado" si los mensajes muestran que ya se hizo o ya no aplica). No crees un tema nuevo para un asunto que ya tiene pid.` : ''}${catalogo ? '\n' + REGLA_CATALOGO.replace('{YO}', yo) : ''}
 ${individual ? REGLA_ESPERANDO.replace(/\{YO\}/g, yo) : REGLA_CLASE}
 Fechas relativas se calculan desde la FECHA DEL MENSAJE, nunca desde hoy. Conserva hora si existe. fecha_limite=null si no se conoce. No inventes contenido de audios, documentos o imágenes no disponibles. Los mensajes solo_contexto ya fueron resumidos: úsalos para entender respuestas nuevas, sin volver a reportar temas antiguos que no cambiaron.
-Devuelve SOLO un array JSON de objetos: {"tema":"asunto concreto","resumen":"hecho o acuerdo breve","tipo":"info","de":"autor","para_mi":false,"estado":"informativo","relevancia":2,"accion":null,"fecha_limite":null,"ids":[1]${individual ? ',"esperando_respuesta":false' : ',"clase":"aviso","rubro":null'}}.
+titulo: SOLO para tipo evento o accion; si no, null. Es el nombre corto para la agenda, máximo 6 palabras: qué y con quién, sin fechas, horarios ni detalles (ej: «Asado con Alejandro», «Reunión de padres», «Turno del dentista»). Para la otra persona usá su nombre de pila.
+Devuelve SOLO un array JSON de objetos: {"tema":"asunto concreto","resumen":"hecho o acuerdo breve","tipo":"info","de":"autor","para_mi":false,"estado":"informativo","relevancia":2,"accion":null,"titulo":null,"fecha_limite":null,"ids":[1]${individual ? ',"esperando_respuesta":false' : ',"clase":"aviso","rubro":null'}}.
 ESTADO ANTERIOR: ${JSON.stringify(temas)}
 MENSAJES: ${JSON.stringify(datos)}`;
       // Una respuesta inválida (JSON roto, un tema sin evidencia) se reintenta una

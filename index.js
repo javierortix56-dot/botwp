@@ -63,6 +63,7 @@ const {
   sugerirCumples,
   repararNombresChats,
   unificarCumples,
+  actualizarTituloPendiente,
   actualizarTemasChat,
   confirmarOcultos,
   guardarIdeasCumple,
@@ -99,7 +100,7 @@ const {
   esperarSincronizacion,
 } = require('./whatsapp');
 const {
-  analizarChat, analizarIndividuales, generarTitular, filtrarSinResponder, filtrarEsperandoRespuesta, usoGemini, cargarUsoGuardado,
+  analizarChat, analizarIndividuales, generarTitular, filtrarSinResponder, filtrarEsperandoRespuesta, acortarTitulos, usoGemini, cargarUsoGuardado,
   analizarCorreos, detectarCumples, interpretarComando, responderConsulta,
 } = require('./gemini');
 const asistente = require('./asistente');
@@ -447,7 +448,7 @@ async function sincronizarChat({ chatId, chatNombre, temas = [], menores = [], c
     const r = await guardarPendiente({
       clave: previo?.clave || asistente.claveTema(chatId, t.tema),
       tipo,
-      titulo: tipo === 'accion' ? (t.accion || t.resumen) : t.resumen,
+      titulo: tipo === 'accion' ? (t.accion || t.resumen) : (tipo === 'evento' && t.titulo ? t.titulo : t.resumen),
       origen: esGrupo ? `${chatNombre}${t.de && tipo !== 'evento' ? ` · ${t.de}` : ''}` : chatNombre,
       fuente: 'wa',
       ref: chatId,
@@ -599,13 +600,31 @@ async function planesDesdeResumenes() {
       const dia = t.fecha ? String(t.fecha).slice(0, 10) : null;
       if (!dia || dia < hoy || t.resuelto || t.cerrado || (t.relevancia || 1) < 2 || !esPlanAcordado(t)) continue;
       const r = await guardarPendiente({
-        clave: `res:${x.chat_id}:${asistente.normalizarNombre(t.texto).slice(0, 50)}`, tipo: 'evento', titulo: t.texto, origen: x.nombre,
+        clave: `res:${x.chat_id}:${asistente.normalizarNombre(t.texto).slice(0, 50)}`, tipo: 'evento', titulo: t.titulo || t.texto, origen: x.nombre,
         fuente: 'wa', ref: x.chat_id, fecha_limite: fechaValida(t.fecha), cita: Array.isArray(t.cita) && t.cita.length ? JSON.stringify(t.cita) : null,
       });
       if (r?.nuevo) n++;
     }
   }
   if (n) console.log(`[Planes] ${n} plan(es) de tus chats pasaron a la agenda para confirmar`);
+  return n;
+}
+
+/**
+ * Planes de WhatsApp que quedaron con el resumen entero como título (más de 45
+ * caracteres): se piden títulos cortos a Gemini en una sola llamada. Cada plan
+ * se intenta una vez (ajuste `titulos_intentados`), así no se gasta de más.
+ */
+async function acortarTitulosAgenda() {
+  const intentados = new Set((await obtenerAjuste('titulos_intentados')) || []);
+  const largos = (await obtenerPendientes()).filter((p) => p.tipo === 'evento' && p.fuente === 'wa' && String(p.titulo).length > 45 && !intentados.has(Number(p.id))).slice(0, 15);
+  if (!largos.length) return 0;
+  const r = await acortarTitulos(largos.map((p) => ({ texto: p.titulo, con: p.origen })));
+  if (r === null) return 0; // falló Gemini: se reintenta en la próxima lectura
+  let n = 0;
+  for (const x of r) { if (await actualizarTituloPendiente(largos[x.n].id, x.titulo)) n++; }
+  await guardarAjuste('titulos_intentados', [...intentados, ...largos.map((p) => Number(p.id))].slice(-300));
+  if (n) console.log(`[Planes] ${n} título(s) de la agenda acortados`);
   return n;
 }
 
@@ -992,6 +1011,7 @@ async function analizarAhora(motivo = 'programado') {
       }
       await detectarCumplesEnChats().catch((err) => console.error(`[Lectura] Error detectando cumpleaños:`, err.message));
       await auditarCumplesGuardados().catch((err) => console.error('[Auditoría cumples]', err.message));
+      await acortarTitulosAgenda().catch((err) => console.error('[Planes] Error acortando títulos:', err.message));
       await sugerirCumplesDeChats().catch(() => 0);
       await guardarAjuste('ultimo_analisis', { ts: Math.floor(Date.now() / 1000), mensajes: nuevos, motivo });
       console.log(`[Lectura ${motivo}] ${nuevos} mensajes nuevos leídos en ${Math.round((Date.now() - t0) / 1000)} s`);
@@ -2227,7 +2247,7 @@ async function analizarLote(todos, etiqueta, { sincronizar = false } = {}) {
   const guardarResumen = async (chatId, nombre, tipo, lista) => {
     const nuevos = lista.filter((t) => t.estado !== 'cancelado').map((t) => ({
       texto: t.resumen, relevancia: t.relevancia || 1, fecha: t.fecha_limite || null, de: t.de || null, clase: t.clase || null, resuelto: t.estado === 'resuelto',
-      tipo: t.tipo || null, para_mi: t.para_mi === true, pendiente: t.estado === 'pendiente',
+      tipo: t.tipo || null, para_mi: t.para_mi === true, pendiente: t.estado === 'pendiente', titulo: t.titulo || null,
       cita: Array.isArray(t.cita) ? t.cita.slice(-1) : [],
     })).filter((t) => t.texto);
     if (!nuevos.length) return;
@@ -2559,6 +2579,7 @@ async function main() {
         console.log(`[Lectura] ${n} mensajes de las últimas 48 h se vuelven a leer con el análisis nuevo`);
       }
       await planesDesdeResumenes();
+      await acortarTitulosAgenda().catch((err) => console.error('[Planes] Error acortando títulos:', err.message));
       await analizarAhora('inicio');
     } catch (err) { console.error('[Lectura inicio]', err.message); }
   }, 150 * 1000).unref?.();

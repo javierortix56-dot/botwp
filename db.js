@@ -647,6 +647,17 @@ async function limpiarAuth() {
  * actualiza título, origen y fecha (la fecha solo si viene una). Si está
  * cerrado no lo toca. Devuelve { id, nuevo } o null si falla.
  */
+/** Cambia solo el título de un pendiente (acortar los largos). */
+async function actualizarTituloPendiente(id, titulo) {
+  try {
+    await dbExecute({ sql: `UPDATE pendientes SET titulo = ? WHERE id = ?`, args: [String(titulo).slice(0, 120), Number(id)] }, 'actualizar-titulo-pendiente');
+    return true;
+  } catch (err) {
+    console.error(`[DB] Error actualizando título:`, err.message);
+    return false;
+  }
+}
+
 async function guardarPendiente({ clave, tipo, titulo, origen = null, fuente = null, ref = null, fecha_limite = null, cita = null }) {
   if (!clave || !titulo) return null;
   try {
@@ -1328,6 +1339,7 @@ async function confirmarOcultos(ids) {
 }
 
 module.exports = {
+  actualizarTituloPendiente,
   actualizarTemasChat,
   confirmarOcultos,
   unificarCumples,
