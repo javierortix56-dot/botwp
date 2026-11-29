@@ -296,18 +296,21 @@ async function obtenerMensajesDesde(timestampDesde) {
  * Depende de es_propio, que se guarda desde el 16/9/2026: antes de esa fecha no
  * hay respuestas propias guardadas y todo parecería "sin responder".
  */
-async function obtenerChatsSinResponder({ dias = 7, horasMin = 3, maxChats = 30, maxMensajes = 8, excluir = [] } = {}) {
+async function obtenerChatsSinResponder({ dias = 7, horasMin = 3, maxChats = 30, maxMensajes = 8, excluir = [], ultimoMio = false } = {}) {
   try {
     const ahora = Math.floor(Date.now() / 1000);
     const excl = excluir.filter(Boolean);
+    // ultimoMio=false: te escribieron y no contestaste. ultimoMio=true: escribiste
+    // vos y la otra persona no contestó.
     const candidatos = await dbExecute({
       sql: `SELECT chat_id, MAX(timestamp) AS ts_ult,
-                   MAX(CASE WHEN es_propio = 1 THEN timestamp END) AS ts_propio
+                   MAX(CASE WHEN es_propio = 1 THEN timestamp END) AS ts_propio,
+                   MAX(CASE WHEN es_propio = 0 THEN timestamp END) AS ts_ajeno
             FROM mensajes
             WHERE (chat_id LIKE '%@s.whatsapp.net' OR chat_id LIKE '%@lid')
               ${excl.length ? `AND chat_id NOT IN (${excl.map(() => '?').join(', ')})` : ''}
             GROUP BY chat_id
-            HAVING ts_ult >= ? AND ts_ult <= ? AND (ts_propio IS NULL OR ts_propio < ts_ult)
+            HAVING ts_ult >= ? AND ts_ult <= ? AND ${ultimoMio ? '(ts_ajeno IS NULL OR ts_ajeno < ts_ult) AND ts_propio = ts_ult' : '(ts_propio IS NULL OR ts_propio < ts_ult)'}
             ORDER BY ts_ult DESC
             LIMIT ?`,
       args: [...excl, ahora - dias * 86400, ahora - horasMin * 3600, maxChats],
@@ -856,13 +859,13 @@ async function reabrirPendiente(id) {
  * Chats sin responder: cierra los abiertos de esa fuente que ya no figuran en
  * la lista actual (JO contestó o el chat dejó de esperar respuesta).
  */
-async function cerrarSinResponderSalvo(clavesVigentes) {
+async function cerrarSinResponderSalvo(clavesVigentes, fuente = 'sin_responder') {
   try {
     const vig = (clavesVigentes || []).filter(Boolean);
     const r = await dbExecute({
       sql: `UPDATE pendientes SET estado = 'hecho', cerrado_en = unixepoch(), actualizado_en = unixepoch()
-            WHERE fuente = 'sin_responder' AND estado = 'abierto'${vig.length ? ` AND clave NOT IN (${vig.map(() => '?').join(', ')})` : ''}`,
-      args: vig,
+            WHERE fuente = ? AND estado = 'abierto'${vig.length ? ` AND clave NOT IN (${vig.map(() => '?').join(', ')})` : ''}`,
+      args: [fuente, ...vig],
     }, 'sin-responder-cerrar');
     return r.rowsAffected || 0;
   } catch (err) {

@@ -95,7 +95,7 @@ const {
   esperarSincronizacion,
 } = require('./whatsapp');
 const {
-  analizarChat, analizarIndividuales, generarTitular, filtrarSinResponder, usoGemini, cargarUsoGuardado,
+  analizarChat, analizarIndividuales, generarTitular, filtrarSinResponder, filtrarEsperandoRespuesta, usoGemini, cargarUsoGuardado,
   analizarCorreos, detectarCumples, interpretarComando, responderConsulta,
 } = require('./gemini');
 const asistente = require('./asistente');
@@ -424,6 +424,53 @@ async function sincronizarSinResponder({ forzar = false } = {}) {
   return { nuevos, cerrados, sinFiltro };
 }
 
+/**
+ * Lo inverso: chats individuales donde escribiste vos (pediste o preguntaste
+ * algo) y la otra persona no contestó en `esperando.horas_minimas` (12 h) →
+ * pendiente «⏳ te deben respuesta» y una push. Sale de la lista cuando la otra
+ * persona contesta o pasan `esperando.dias` días.
+ */
+async function sincronizarEsperandoRespuesta() {
+  const cfg = config.esperando || {};
+  if (cfg.activado === false) return { nuevos: 0 };
+  const propio = (process.env.MY_WHATSAPP_ID || '').replace('@c.us', '@s.whatsapp.net');
+  const candidatos = await obtenerChatsSinResponder({ dias: cfg.dias ?? 7, horasMin: cfg.horas_minimas ?? 12, maxChats: cfg.max_chats ?? 25, excluir: [propio], ultimoMio: true });
+  if (candidatos === null) return { error: true, nuevos: 0 };
+  const clave = (chatId, ts) => `er:${chatId}:${ts}`;
+  const claves = candidatos.map((c) => clave(c.chat_id, c.ts_ult));
+  const conocidas = new Set((await obtenerPendientesPorClaves(claves)).map((p) => p.clave));
+  const sinVer = candidatos.filter((c) => !conocidas.has(clave(c.chat_id, c.ts_ult)));
+  let nuevos = 0;
+  if (sinVer.length) {
+    const contactos = await obtenerContactos().catch(() => new Map());
+    const yo = (config.nombre_dueno || '').trim();
+    const chats = sinVer.map((c) => {
+      const ajeno = [...c.mensajes].reverse().find((m) => !Number(m.es_propio));
+      const conNombre = [...c.mensajes].reverse().find((m) => m.chat_nombre && m.chat_nombre !== yo);
+      return { chatId: c.chat_id, nombre: contactos.get(c.chat_id) || ajeno?.remitente || conNombre?.chat_nombre || resolverNombreIndiv(c.chat_id, contactos), mensajes: c.mensajes, ts: c.ts_ult };
+    });
+    const filtrados = await filtrarEsperandoRespuesta(chats);
+    if (filtrados === null) return { error: true, nuevos: 0 };
+    const espera = new Map(filtrados.map((f) => [f.chatId, f]));
+    for (const c of chats) {
+      const f = espera.get(c.chatId);
+      const r = await guardarPendiente({ clave: clave(c.chatId, c.ts), tipo: 'espera', titulo: f?.que_pedi || 'Esperás su respuesta', origen: c.nombre, fuente: 'esperando', ref: c.chatId });
+      if (!r) continue;
+      if (!f) { await cerrarPendientes([r.id], 'ignorado'); continue; }
+      if (!r.nuevo) continue;
+      nuevos++;
+      const wa = String(c.chatId).endsWith('@s.whatsapp.net') ? `https://wa.me/${String(c.chatId).split('@')[0]}` : null;
+      postNtfy(`⏳ ${c.nombre} no te contestó`, f.que_pedi || 'Le escribiste y todavía no respondió.', {
+        tags: ['hourglass'], click: wa || `${urlPublica()}/app#pendientes`,
+        acciones: [...(wa ? [{ etiqueta: 'Abrir chat', url: wa }] : []), { etiqueta: 'Ver pendientes', url: `${urlPublica()}/app#pendientes` }],
+      });
+    }
+  }
+  const cerrados = await cerrarSinResponderSalvo(claves, 'esperando');
+  console.log(`[Esperando] ${candidatos.length} chats donde escribiste último, ${nuevos} nuevos sin respuesta, ${cerrados} cerrados (ya te contestaron o vencieron)`);
+  return { nuevos, cerrados };
+}
+
 /** Correos que mandó Apps Script → pendientes (acciones, vencimientos, turnos). */
 async function procesarCorreos() {
   const correos = await obtenerCorreosSinProcesar(40);
@@ -732,6 +779,7 @@ async function analizarAhora(motivo = 'programado') {
     const t0 = Date.now();
     try {
       await sincronizarSinResponder().catch((err) => console.error(`[Lectura] Error revisando chats sin responder:`, err.message));
+      await sincronizarEsperandoRespuesta().catch((err) => console.error(`[Lectura] Error revisando respuestas que esperás:`, err.message));
       const todos = await obtenerMensajesSinProcesar({ contexto: config.resumen?.mensajes_contexto ?? 12 });
       const nuevos = todos.filter((m) => !m.solo_contexto).length;
       if (nuevos) {
@@ -2044,6 +2092,7 @@ async function generarDigest(etiqueta) {
       const ultimo = await ultimoReporte('digest');
       const nuevoDesde = ultimo ? Number(ultimo.creado_en) : 0;
       await sincronizarSinResponder().catch((err) => console.error(`[Digest] Error revisando chats sin responder:`, err.message));
+      await sincronizarEsperandoRespuesta().catch((err) => console.error(`[Digest] Error revisando respuestas que esperás:`, err.message));
       const mails = await procesarCorreos().catch((err) => { console.error(`[Digest] Error con Gmail:`, err.message); return { revisados: 0 }; });
 
       const todos = await obtenerMensajesSinProcesar({ contexto: config.resumen?.mensajes_contexto ?? 12 });

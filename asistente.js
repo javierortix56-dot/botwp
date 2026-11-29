@@ -264,7 +264,7 @@ function parsearAgendaTexto(texto) {
 
 // ── Pendientes ──────────────────────────────────────────────────────────────
 
-const ICONO_TIPO = { accion: '🔴', pago: '💰', responder: '💬', mail: '📧', recordatorio: '📝', evento: '📅' };
+const ICONO_TIPO = { accion: '🔴', pago: '💰', responder: '💬', espera: '⏳', mail: '📧', recordatorio: '📝', evento: '📅' };
 
 function ordenarPendientes(pendientes, hoy = hoyISO()) {
   return [...(pendientes || [])].sort((a, b) => urgencia(a.fecha_limite, hoy).peso - urgencia(b.fecha_limite, hoy).peso || Number(a.id) - Number(b.id));

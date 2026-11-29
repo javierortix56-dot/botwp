@@ -39,6 +39,7 @@ Rápidos, sin IA: `ayuda`, `pendientes`, `cumples`, `semana`, `resumen`, `listo 
 - **Planes**: lo que se detecta en un chat entra como «¿va?» (Hoy → «Planes que vi en tus chats»): ✓ lo confirma, ✕ lo descarta; desde el evento, «Agregar a Google Calendar». 2 h antes de un plan con hora llega una push con lo que se habló.
 - **Hoy** suma «Suele vencer» (pagos que llegan todos los meses y este todavía no; necesita 2 meses de historia) y «Hace rato que no hablás con» (chats con 5+ mensajes tuyos en 120 días y nada en 3 semanas).
 - **Cumpleaños**: tocá uno para anotar ideas de regalo (salen en la push del día). Búsqueda (lupa) en pendientes, agenda, cumpleaños, temas, mails y mensajes.
+- **Te deben respuesta**: si pediste o preguntaste algo en un chat individual y en 12 h no te contestaron, aparece en Pendientes con ⏳ y llega una push («Sebastian no te contestó: le pediste que te traiga…»). Se va solo cuando contestan.
 - Pestaña **Chats** (`/api/chats`): un resumen vivo por grupo y por persona (tabla `resumenes_chat`, hasta 30 temas, se va acumulando en cada análisis) y los mails resumidos con etiqueta Acción/Vence/Evento/Info.
 - Selección múltiple en Pendientes (Hecho/Descartar, `POST /api/pendientes {ids, accion}`) y en Cumples (Avisar/Ocultar).
 - El último resumen guarda titular, grupos e intereses en el ajuste `ultimo_brief`, que la app muestra; lo demás lo lee en vivo de la base.

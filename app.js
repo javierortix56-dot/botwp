@@ -106,7 +106,7 @@ main{max-width:560px;margin:0 auto;padding:max(2.6rem,env(safe-area-inset-top)) 
 .check.marca svg{width:15px;height:15px;stroke-width:2.2}
 .ico{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none}
 .ico svg{width:17px;height:17px}
-.t-accion{background:var(--bad-t);color:var(--bad)}.t-pago{background:var(--warn-t);color:var(--warn)}.t-responder{background:var(--info-t);color:var(--info)}
+.t-accion{background:var(--bad-t);color:var(--bad)}.t-pago{background:var(--warn-t);color:var(--warn)}.t-responder{background:var(--info-t);color:var(--info)}.t-espera{background:var(--warn-t);color:var(--warn)}
 .t-mail{background:var(--info-t);color:var(--primary)}.t-recordatorio{background:var(--ok-t);color:var(--ok)}.t-evento{background:var(--g100);color:var(--g600)}
 .cuerpo{flex:1;min-width:0}
 .tit{font-weight:600;font-size:14.5px;line-height:1.35;overflow-wrap:anywhere}
@@ -396,6 +396,7 @@ const ICONOS = {
   accion: '<circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/>',
   pago: '<rect width="20" height="14" x="2" y="5" rx="2"/><path d="M2 10h20"/>',
   responder: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  espera: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.17a2 2 0 0 0-.59-1.42L12 12l-4.41 4.41A2 2 0 0 0 7 17.83V22"/><path d="M7 2v4.17a2 2 0 0 0 .59 1.42L12 12l4.41-4.41A2 2 0 0 0 17 6.17V2"/>',
   mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
   recordatorio: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   evento: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
@@ -511,7 +512,7 @@ function cliente(ICONOS) {
       return `<div class="cita"><span class="eyebrow">De dónde sale</span>${l.map((c) => `<blockquote>«${esc(c.texto)}»<small>${esc(c.de || '')}${c.cuando ? ` · ${esc(c.cuando)}` : ''}</small></blockquote>`).join('')}
         ${x.fecha || x.dia ? '<p class="nota">Si el mensaje dice «mañana» o «el viernes», la fecha se calcula desde el día de ese mensaje, no desde hoy.</p>' : ''}</div>`;
     }
-    const FUENTES = { gmail: 'Sale de un mail.', manual: 'Lo anotaste vos.', sin_responder: 'Es un chat donde te escribieron y todavía no contestaste.', calendario: 'Está en tu calendario (Google o iPhone).', wa: 'Sale de WhatsApp (es de antes de que guardara la cita del mensaje).' };
+    const FUENTES = { gmail: 'Sale de un mail.', manual: 'Lo anotaste vos.', sin_responder: 'Es un chat donde te escribieron y todavía no contestaste.', esperando: 'Le escribiste vos y todavía no te contestó.', calendario: 'Está en tu calendario (Google o iPhone).', wa: 'Sale de WhatsApp (es de antes de que guardara la cita del mensaje).' };
     const f = FUENTES[x && x.fuente];
     return f ? `<div class="cita"><span class="eyebrow">De dónde sale</span><p class="nota">${f}${x.origen ? ` ${esc(x.origen)}` : ''}</p></div>` : '';
   }
@@ -712,7 +713,7 @@ function cliente(ICONOS) {
       const f = estado.filtroP;
       let html = `<div class="seg glass"><button data-filtrop="abiertos" class="${f === 'abiertos' ? 'on' : ''}">Abiertos · ${resolver.length}</button><button data-filtrop="agenda" class="${f === 'agenda' ? 'on' : ''}">Agenda · ${agenda.length}</button><button data-filtrop="cerrados" class="${f === 'cerrados' ? 'on' : ''}">Cerrados</button></div>`;
       if (f === 'abiertos') {
-        const FUENTES = [['todas', 'Todo'], ['wa', 'WhatsApp'], ['sin_responder', 'Sin responder'], ['gmail', 'Mail'], ['manual', 'Tuyos']];
+        const FUENTES = [['todas', 'Todo'], ['wa', 'WhatsApp'], ['sin_responder', 'Sin responder'], ['esperando', 'Te deben respuesta'], ['gmail', 'Mail'], ['manual', 'Tuyos']];
         const cnt = (k) => (k === 'todas' ? resolver.length : resolver.filter((p) => p.fuente === k).length);
         if (FUENTES.filter(([k]) => k !== 'todas' && cnt(k)).length > 1) html += `<div class="filtros">${FUENTES.filter(([k]) => k === 'todas' || cnt(k)).map(([k, t]) => `<button data-pfuente="${k}" class="${estado.pFuente === k ? 'on' : ''}">${t} <b>${cnt(k)}</b></button>`).join('')}</div>`;
         if (resolver.length > 6) html += `<label class="buscar glass">${ic('buscar')}<input data-buscar="p" placeholder="Buscar en pendientes" value="${esc(estado.busq.p)}"></label>`;
@@ -1064,7 +1065,7 @@ function cliente(ICONOS) {
   const guardarLocal = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
   function ayudaPendientes(vacio) {
     return `<div class="ayuda-card glass">${vacio ? '<b>✨ No tenés nada para resolver</b>' : '<b>Qué aparece acá</b>'}
-      <ul><li>💬 Lo que te pidieron o prometiste en WhatsApp («quedamos en…», «¿me pasás…?»)</li><li>⏳ Chats donde te escribieron y no contestaste</li><li>📧 Mails con algo para hacer o con vencimiento</li><li>✍️ Lo que anotás vos con el botón <b>+</b> del medio («llamar al plomero el jueves»)</li></ul>
+      <ul><li>💬 Lo que te pidieron o prometiste en WhatsApp («quedamos en…», «¿me pasás…?»)</li><li>💬 Chats donde te escribieron y no contestaste</li><li>⏳ Lo que pediste o preguntaste vos y no te contestaron (te aviso)</li><li>📧 Mails con algo para hacer o con vencimiento</li><li>✍️ Lo que anotás vos con el botón <b>+</b> del medio («llamar al plomero el jueves»)</li></ul>
       <p>Los planes con fecha (un asado, una reunión) van a <b>Agenda</b>. Para cerrar algo tocá el círculo o deslizá →; tocá el resto para ver de dónde salió.</p>
       ${vacio ? `${lecturaHTML(estado.hoy && estado.hoy.lectura)}` : '<button class="link" data-ayuda-ok>Entendido</button>'}</div>`;
   }

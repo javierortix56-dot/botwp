@@ -86,6 +86,7 @@ const stubs = {
       return { conversaciones: [{ chatId: 'p@s.whatsapp.net', chatNombre: 'Pedro', temas: [{ ...item(1), clase: null, rubro: null, resumen: 'Pregunta si vas el sábado', esperando_respuesta: false }], menores: [{ ...item(2), relevancia: 1, resumen: 'Te saludó' }], cerrados: [] }], idsProcesados: msgs.filter((m) => !m.solo_contexto).map((m) => m.id), errores: 0 };
     },
     generarTitular: async () => 'Hoy vence la autorización.',
+    filtrarEsperandoRespuesta: async (chats) => chats.filter((c) => /perfumes/.test(c.mensajes.at(-1).cuerpo)).map((c) => ({ chatId: c.chatId, que_pedi: 'Le pediste que te traiga dos perfumes Clinique' })),
     filtrarSinResponder: async (chats) => chats.filter((c) => c.chatId === 'p@s.whatsapp.net').map((c) => ({ chatId: c.chatId, que_piden: 'Pregunta si vas el sábado' })),
     analizarCorreos: async (correos) => correos.map((c) => (/Visa/.test(c.asunto) ? { id: c.gmail_id, clase: 'vencimiento', titulo: 'Pagar resumen Visa $185.000', fecha_limite: sumar(3) } : { id: c.gmail_id, clase: 'descartar', titulo: c.asunto, fecha_limite: null })),
     detectarCumples: async (msgs) => [
@@ -596,6 +597,19 @@ test('Confirmar planes, ideas de regalo y búsqueda en todo', async () => {
   const b2 = JSON.parse((await llamar('/api/buscar?q=Diandra')).body);
   assert.ok(b2.mensajes.some((m) => /Feliz día Didi/.test(m.texto)), 'encuentra el mensaje por el nombre del chat');
   assert.equal(JSON.parse((await llamar('/api/buscar?q=a')).body).total, 0, 'una letra no busca');
+});
+
+test('Te deben respuesta: lo que pediste vos y no te contestaron avisa y se cierra cuando responden', async () => {
+  await msg('seba@s.whatsapp.net', 'Sebastian', 'JO', '¿Me traés dos perfumes Clinique Happy for Men de 100 ml? Sin caja está bien', 13 * 3600, true);
+  capturas.ntfy.length = 0;
+  await digest();
+  const espera = (await abiertos()).find((p) => p.tipo === 'espera' && p.origen === 'Sebastian');
+  assert.ok(espera, 'queda como «te deben respuesta»');
+  assert.match(espera.titulo, /Le pediste/);
+  assert.ok(capturas.ntfy.some((n) => /Sebastian no te contest/.test(Buffer.from(n.headers.Title.slice(10, -2), 'base64').toString())), 'te avisa');
+  await msg('seba@s.whatsapp.net', 'Sebastian', 'Sebastian', 'Dale, te los llevo el viernes', 3600);
+  await digest();
+  assert.ok(!(await abiertos()).some((p) => p.tipo === 'espera' && p.origen === 'Sebastian'), 'cuando contesta, sale de la lista');
 });
 
 test('/reporte muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {
