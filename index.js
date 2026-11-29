@@ -44,6 +44,30 @@ const {
   obtenerAjuste,
   guardarAjuste,
   ultimoReporte,
+  guardarPendiente,
+  obtenerPendientes,
+  obtenerPendientesCerrados,
+  obtenerPendientesPorClaves,
+  cerrarPendientes,
+  cerrarPendientesPorClave,
+  posponerPendiente,
+  reabrirPendiente,
+  cerrarSinResponderSalvo,
+  vencerPendientes,
+  obtenerRecordatoriosParaAvisar,
+  marcarRecordatorioAvisado,
+  guardarCumple,
+  obtenerCumples,
+  marcarCumples,
+  sugerirCumples,
+  obtenerMensajesCumple,
+  obtenerChatsConRespuestaPropia,
+  guardarCorreos,
+  obtenerCorreosSinProcesar,
+  marcarCorreos,
+  reemplazarAgendaGoogle,
+  obtenerAgendaGoogle,
+  buscarMensajes,
 } = require('./db');
 const {
   iniciarCliente,
@@ -53,7 +77,12 @@ const {
   desconectar: desconectarWA,
   esperarSincronizacion,
 } = require('./whatsapp');
-const { analizarChat, analizarIndividuales, generarTitular, filtrarSinResponder, usoGemini, cargarUsoGuardado } = require('./gemini');
+const {
+  analizarChat, analizarIndividuales, generarTitular, filtrarSinResponder, usoGemini, cargarUsoGuardado,
+  analizarCorreos, detectarCumples, interpretarComando, responderConsulta,
+} = require('./gemini');
+const asistente = require('./asistente');
+const app = require('./app');
 const { recargar: recargarFiltros, obtenerOpcionesGrupo, detalleDefecto, buscarIntereses, esTrivial } = require('./filtros');
 
 let config = require('./config.json');
@@ -139,8 +168,11 @@ function alertar(tipo, titulo, texto, horas = 6) {
  * corto y va completo.
  */
 function notificarResumen({ texto, meta, totalTemas, idReporte, etiqueta }) {
-  const url = idReporte ? `${urlPublica()}/reporte?id=${idReporte}` : urlPublica();
-  const acciones = [{ etiqueta: idReporte ? 'Ver resumen' : 'Abrir panel', url }];
+  // El toque abre la app (pendientes con un toque para cerrar). El resumen
+  // completo, como se mandaba antes por WhatsApp, queda en el segundo botón.
+  const url = `${urlPublica()}/app`;
+  const acciones = [{ etiqueta: 'Abrir app', url }];
+  if (idReporte) acciones.push({ etiqueta: 'Ver resumen', url: `${urlPublica()}/reporte?id=${idReporte}` });
   const hora = new Date().toLocaleTimeString('es-AR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
   const base = opcionesNtfy(meta);
   if (!totalTemas) {
@@ -149,6 +181,30 @@ function notificarResumen({ texto, meta, totalTemas, idReporte, etiqueta }) {
   }
   const { titulo, cuerpo } = formato.avisoNtfy(meta, { hora, etiqueta });
   postNtfy(titulo, cuerpo, { ...base, click: url, acciones });
+}
+
+/**
+ * Por dónde sale el resumen: "ntfy" (solo notificación push con botón a la app),
+ * "whatsapp" o "ambos" (config.notificaciones.canal). Sin NTFY_TOPIC, siempre
+ * WhatsApp para no perder el resumen. WhatsApp sigue sirviendo para los
+ * comandos en cualquier caso.
+ */
+function canalResumen() {
+  if (!process.env.NTFY_TOPIC) return 'whatsapp';
+  const c = config.notificaciones?.canal;
+  return ['whatsapp', 'ambos'].includes(c) ? c : 'ntfy';
+}
+const porWhatsApp = () => canalResumen() !== 'ntfy';
+
+/** Entrega un resumen por el canal configurado. Devuelve si salió. */
+async function entregarResumen(texto) {
+  if (!porWhatsApp()) return true; // ntfy lo manda notificarResumen; el texto queda en la app
+  try {
+    return await enviarResumen(texto);
+  } catch (err) {
+    console.error(`[Envío] No se pudo mandar por WhatsApp:`, err.message);
+    return false;
+  }
 }
 
 function opcionesNtfy(meta = {}) {
@@ -179,10 +235,6 @@ function resolverNombreIndiv(raw, contactos) {
   return raw;
 }
 
-function normalizarClave(s) {
-  return (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
-}
-
 const TZ = 'America/Argentina/Buenos_Aires';
 
 function hoyISO() {
@@ -193,173 +245,9 @@ function horaActual() {
   return Number(new Date().toLocaleString('en-US', { timeZone: TZ, hour: 'numeric', hour12: false }));
 }
 
-// Acepta "YYYY-MM-DD" o "YYYY-MM-DD HH:MM" (también con T). Devuelve {iso, hora} o null.
-function parseFecha(s) {
-  const m = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?/.exec(String(s || '').trim());
-  return m ? { iso: m[1], hora: m[2] || null } : null;
-}
-
-// "2026-07-15" → "mar 15/7" (+ hora si hay)
-function fechaLegible(f) {
-  if (!f) return '';
-  const d = new Date(`${f.iso}T12:00:00`);
-  if (isNaN(d)) return f.iso;
-  const dia = d.toLocaleDateString('es-AR', { weekday: 'short' }).replace(/[.,]/g, '');
-  const txt = `${dia} ${d.getDate()}/${d.getMonth() + 1}`;
-  return f.hora ? `${txt} ${f.hora}` : txt;
-}
-
-// Días desde hoy hasta la fecha (negativo = vencida). null si no hay fecha.
-function diasHasta(f) {
-  if (!f) return null;
-  const dias = Math.round((new Date(`${f.iso}T00:00:00Z`) - new Date(`${hoyISO()}T00:00:00Z`)) / 86400000);
-  return isNaN(dias) ? null : dias;
-}
-
-// Prefijo de urgencia y peso para ordenar (menor = más urgente).
-function urgencia(f) {
-  const dias = diasHasta(f);
-  if (dias === null) return { tag: '', peso: 50 };
-  if (dias < 0) return { tag: '⚠️ *YA VENCIÓ* — ', peso: 0 };
-  if (dias === 0) return { tag: '⚠️ *HOY* — ', peso: 1 };
-  if (dias === 1) return { tag: '*MAÑANA* — ', peso: 2 };
-  return { tag: '', peso: 2 + dias };
-}
-
-/**
- * Junta todo lo accionable de grupos + individuales, deduplicado:
- *  - pendientes: acciones y pagos, con fecha límite si Gemini la detectó
- *  - agenda: eventos con fecha, para ordenar cronológicamente
- */
-function extraerAccionables(resumenesChats, resIndiv, contactos) {
-  const pendientes = []; // { emoji, texto, origen, fecha }
-  const agenda = [];     // { texto, origen, fecha, fechaRaw }
-  const vistos = new Set();
-  const nuevo = (clave) => {
-    const k = normalizarClave(clave);
-    if (k && vistos.has(k)) return false;
-    if (k) vistos.add(k);
-    return true;
-  };
-
-  for (const { chatNombre, temas } of resumenesChats) {
-    for (const t of temas) {
-      if (!t.para_mi || t.estado !== 'pendiente') continue;
-      const fecha = parseFecha(t.fecha_limite);
-      if (t.tipo === 'accion') {
-        const q = t.accion || t.resumen;
-        if (nuevo(`${chatNombre}|${t.tema}|${q}`)) pendientes.push({ emoji: '🔴', texto: q, origen: `${chatNombre}${t.de ? ` · ${t.de}` : ''}`, fecha });
-      } else if (t.tipo === 'pago') {
-        if (nuevo(`${chatNombre}|${t.tema}|${t.resumen}`)) pendientes.push({ emoji: '💰', texto: t.resumen, origen: chatNombre, fecha });
-      } else if (t.tipo === 'evento') {
-        if (nuevo(`${chatNombre}|${t.tema}|${t.resumen}`)) agenda.push({ texto: t.resumen, origen: chatNombre, fecha, fechaRaw: t.fecha_limite });
-      }
-    }
-  }
-
-  (resIndiv.pedidos || []).forEach((p) => {
-    if (!nuevo(`${p.de}${p.pedido}`)) return;
-    pendientes.push({ emoji: '🔴', texto: p.pedido, origen: resolverNombreIndiv(p.chat || p.de, contactos), fecha: parseFecha(p.fecha_limite) });
-  });
-  (resIndiv.compromisos || []).forEach((c) => {
-    if (!nuevo(`${c.tema}${c.resumen}`)) return;
-    pendientes.push({ emoji: '🔴', texto: `${c.tema}: ${c.resumen}`, origen: resolverNombreIndiv(c.chat, contactos), fecha: null });
-  });
-  (resIndiv.eventos || []).forEach((e) => {
-    if (!nuevo(`${e.titulo}${e.fecha}`)) return;
-    agenda.push({ texto: e.titulo, origen: resolverNombreIndiv(e.chat, contactos), fecha: parseFecha(e.fecha), fechaRaw: e.fecha });
-  });
-
-  return { pendientes, agenda };
-}
-
-/**
- * Arma UN solo mensaje consolidado (digest) en tono de asistente personal:
- *  - Saludo según la hora + titular del día (generado por Gemini)
- *  - "📌 Para resolver": acciones y pagos ordenados por urgencia (HOY/MAÑANA primero)
- *  - "📅 Se viene": eventos ordenados cronológicamente con fecha legible
- *  - "👥 De los grupos": info útil, máximo 3 ítems por grupo para no hacer ruido
- */
-function formatearDigest(accionables, resumenesChats, meta = {}) {
-  const { etiqueta, totalMensajes = 0, titular = '', seccionSinResponder = '', seccionIntereses = '', seccionConversaciones: convs = '' } = meta;
-  const { pendientes, agenda } = accionables;
-
-  const nombre = (config.nombre_dueno || '').trim();
-  const h = horaActual();
-  const saludo = h < 13 ? '☀️ *Buen día' : h < 20 ? '🌤️ *Buenas tardes' : '🌙 *Buenas noches';
-  const diaSemana = new Date().toLocaleDateString('es-AR', { timeZone: TZ, weekday: 'long' });
-  const [, mm, dd] = hoyISO().split('-');
-  const fecha = `${diaSemana} ${Number(dd)}/${Number(mm)}`;
-  const hora = new Date().toLocaleTimeString('es-AR', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hour12: false });
-
-  const out = [`${saludo}${nombre ? `, ${nombre}` : ''}* — ${fecha} ${hora}${etiqueta ? ` · ${etiqueta}` : ''}`];
-  if (titular) out.push(`_${titular}_`);
-
-  out.push('', SEPARADOR);
-  out.push('📌 *Para resolver*');
-  if (pendientes.length) {
-    const ordenados = [...pendientes].sort((a, b) => urgencia(a.fecha).peso - urgencia(b.fecha).peso);
-    ordenados.forEach((p) => {
-      out.push(`${p.emoji} ${urgencia(p.fecha).tag}${p.texto} _(${p.origen})_`);
-    });
-  } else if (seccionSinResponder) {
-    out.push('✅ Nada nuevo, salvo los chats sin responder de abajo.');
-  } else {
-    out.push('✅ Nada pendiente — no te piden nada por ahora.');
-  }
-
-  if (seccionSinResponder) {
-    out.push('', SEPARADOR);
-    out.push(seccionSinResponder);
-  }
-
-  if (seccionIntereses) {
-    out.push('', SEPARADOR);
-    out.push(seccionIntereses);
-  }
-
-  if (agenda.length) {
-    const ordenada = [...agenda].sort((a, b) => {
-      const ka = a.fecha ? `${a.fecha.iso} ${a.fecha.hora || ''}` : '9999';
-      const kb = b.fecha ? `${b.fecha.iso} ${b.fecha.hora || ''}` : '9999';
-      return ka.localeCompare(kb);
-    });
-    out.push('', SEPARADOR);
-    out.push('📅 *Se viene*');
-    ordenada.forEach((e) => {
-      const cuando = e.fecha ? fechaLegible(e.fecha) : (e.fechaRaw || 's/f');
-      const dias = diasHasta(e.fecha);
-      const conHora = e.fecha?.hora ? ` ${e.fecha.hora}` : '';
-      const marca = dias === 0 ? `*HOY${conHora}*` : dias === 1 ? `*mañana${conHora}*` : `*${cuando}*`;
-      out.push(`• ${marca} — ${e.texto} _(${e.origen})_`);
-    });
-  }
-
-  // Novedades de los grupos (versión resumida; la completa va al detalle web)
-  const grupos = seccionGrupos(resumenesChats);
-  if (grupos.texto) {
-    out.push('', SEPARADOR);
-    out.push('📢 *Novedades de tus grupos*');
-    out.push('');
-    out.push(grupos.texto);
-  }
-
-  if (convs) {
-    out.push('', SEPARADOR);
-    out.push(convs);
-  }
-
-  out.push('', SEPARADOR);
-  out.push(`_${totalMensajes} mensajes revisados_`);
-
-  return out.join('\n').trim();
-}
-
 // Formato de la sección de grupos, intereses y detalle: ver formato.js
 const formato = require('./formato');
-const { MAX_INTERESES_WA, SEPARADOR, formatearIntereses, htmlDesdeTexto } = formato;
-const seccionGrupos = (resumenesChats, opciones) => formato.seccionGrupos(resumenesChats, { ...opciones, limites: config.resumen });
-const seccionConversaciones = (conversaciones, opciones) => formato.seccionConversaciones(conversaciones, { ...opciones, limites: config.resumen });
+const { SEPARADOR, formatearIntereses, htmlDesdeTexto } = formato;
 const formatearDetalle = (resumenesChats, coincidencias, etiqueta, conversaciones) => formato.formatearDetalle(resumenesChats, coincidencias, etiqueta, config.resumen, conversaciones);
 
 function urlPublica() {
@@ -374,7 +262,7 @@ async function adjuntarDetalle(texto, detalle, nMensajes, nTemas) {
   if (!detalle) return texto;
   const id = await guardarReporte('detalle', detalle, nMensajes, nTemas);
   if (!id) return texto;
-  return `${texto}\n\n🔎 *Detalle completo de los grupos:*\n${urlPublica()}/reporte?id=${id}`;
+  return `${texto}\n\n🔎 *Todo lo que se habló, chat por chat:*\n${urlPublica()}/reporte?id=${id}`;
 }
 
 // "hace 5 h" / "hace 1 día" / "hace 3 días"
@@ -390,16 +278,82 @@ function recortar(texto, max = 80) {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 }
 
+// ── Asistente: pendientes persistentes ──────────────────────────────────────
+// Todo lo que hay que resolver vive en la tabla `pendientes` (WhatsApp, Gmail,
+// chats sin responder y recordatorios propios). Cada digest agrega, actualiza o
+// cierra ítems; JO los cierra con «listo N» desde WhatsApp o desde el panel.
+
+const fechaValida = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?/.test(v.trim()) ? v.trim().slice(0, 16) : null);
+
+// "Banco Galicia <avisos@galicia.com>" → "Banco Galicia"
+function remitenteCorto(de) {
+  const s = String(de || '').trim();
+  const m = /^"?([^"<]+?)"?\s*<[^>]+>$/.exec(s);
+  if (m) return m[1].trim();
+  return s.replace(/@.*$/, '') || 'Gmail';
+}
+
+// Pendientes de WhatsApp abiertos, agrupados por chat (ref = chat_id).
+async function pendientesPorChat() {
+  const abiertos = await obtenerPendientes();
+  const porRef = new Map();
+  for (const p of abiertos) {
+    if (p.fuente !== 'wa' || !p.ref) continue;
+    if (!porRef.has(p.ref)) porRef.set(p.ref, []);
+    porRef.get(p.ref).push(p);
+  }
+  return porRef;
+}
+
 /**
- * Chats individuales donde te escribieron y no respondiste (config.sin_responder).
- * Se calcula en cada digest sin marcar nada: un chat sigue apareciendo hasta que
- * JO contesta. Gemini descarta los que no esperan respuesta ("gracias", avisos
- * automáticos, etc.). Si Gemini falla, se muestran todos avisando, en vez de
- * callar. Devuelve { items: [{ nombre, texto, ts }], sinFiltro, error }.
+ * Pasa a la lista de pendientes lo que el análisis de un chat encontró:
+ *  - acciones y pagos para JO (para_mi, pendientes)
+ *  - eventos con fecha: los de JO y, en grupos que no son de compraventa, los
+ *    del grupo con relevancia 2+ (actos, reuniones de padres, salidas)
+ *  - cierra los que el chat muestra resueltos o cancelados
+ * Un tema que Gemini identificó con "pid" actualiza ese mismo pendiente.
  */
-async function revisarSinResponder({ forzar = false } = {}) {
+async function sincronizarChat({ chatId, chatNombre, temas = [], menores = [], cerrados = [], esGrupo = false, modo = 'normal' }, previos = []) {
+  const porPid = new Map(previos.map((p) => [Number(p.id), p]));
+  let nuevos = 0;
+  let cerradosN = 0;
+  for (const t of cerrados) {
+    if (t.pid && porPid.has(t.pid)) cerradosN += (await cerrarPendientes([t.pid], 'hecho')).length;
+    else cerradosN += await cerrarPendientesPorClave([asistente.claveTema(chatId, t.tema)]);
+  }
+  for (const t of [...temas, ...menores]) {
+    const fecha = fechaValida(t.fecha_limite);
+    let tipo = null;
+    if (t.estado === 'pendiente' && t.para_mi && ['accion', 'pago'].includes(t.tipo)) tipo = t.tipo;
+    else if (t.tipo === 'evento' && fecha && ['pendiente', 'informativo'].includes(t.estado)
+      && (t.para_mi || (esGrupo && modo !== 'catalogo' && (t.relevancia || 1) >= 2))) tipo = 'evento';
+    if (!tipo) continue;
+    const previo = t.pid ? porPid.get(t.pid) : null;
+    const r = await guardarPendiente({
+      clave: previo?.clave || asistente.claveTema(chatId, t.tema),
+      tipo,
+      titulo: tipo === 'accion' ? (t.accion || t.resumen) : t.resumen,
+      origen: esGrupo ? `${chatNombre}${t.de && tipo !== 'evento' ? ` · ${t.de}` : ''}` : chatNombre,
+      fuente: 'wa',
+      ref: chatId,
+      fecha_limite: fecha,
+    });
+    if (r?.nuevo) nuevos++;
+  }
+  return { nuevos, cerrados: cerradosN };
+}
+
+/**
+ * Chats individuales donde te escribieron y no contestaste → pendientes de tipo
+ * "responder". Gemini decide una sola vez por mensaje si espera respuesta (lo
+ * que no espera queda registrado como "ignorado" para no volver a preguntar).
+ * Un chat sale de la lista solo cuando contestás (texto, audio, sticker,
+ * reacción o una llamada atendida), cuando lo cerrás con «listo N» o cuando
+ * pasan `sin_responder.dias` días. Si la otra persona vuelve a escribir, vuelve.
+ */
+async function sincronizarSinResponder({ forzar = false } = {}) {
   const cfg = config.sin_responder || {};
-  if (cfg.activado === false && !forzar) return { items: [] };
+  if (cfg.activado === false && !forzar) return { nuevos: 0 };
   const propio = (process.env.MY_WHATSAPP_ID || '').replace('@c.us', '@s.whatsapp.net');
   const candidatos = await obtenerChatsSinResponder({
     dias: cfg.dias ?? 7,
@@ -407,48 +361,349 @@ async function revisarSinResponder({ forzar = false } = {}) {
     maxChats: cfg.max_chats ?? 30,
     excluir: [propio],
   });
-  if (candidatos === null) return { items: [], error: true };
-  if (!candidatos.length) {
-    console.log(`[Sin responder] No hay chats individuales sin respuesta`);
-    return { items: [] };
-  }
-
-  const contactos = await obtenerContactos().catch(() => new Map());
-  const chats = candidatos.map((c) => {
-    const ultimoAjeno = [...c.mensajes].reverse().find((m) => !m.es_propio);
-    return {
-      chatId: c.chat_id,
-      nombre: contactos.get(c.chat_id) || ultimoAjeno?.remitente || resolverNombreIndiv(c.chat_id, contactos),
-      mensajes: c.mensajes,
-      ts: c.ts_ult,
-      ultimo: ultimoAjeno?.cuerpo || '',
-    };
-  });
-
-  const filtrados = await filtrarSinResponder(chats);
-  let items;
+  if (candidatos === null) return { error: true, nuevos: 0 };
+  const clave = (chatId, ts) => `sr:${chatId}:${ts}`;
+  const claves = candidatos.map((c) => clave(c.chat_id, c.ts_ult));
+  const conocidas = new Set((await obtenerPendientesPorClaves(claves)).map((p) => p.clave));
+  const sinVer = candidatos.filter((c) => !conocidas.has(clave(c.chat_id, c.ts_ult)));
+  let nuevos = 0;
   let sinFiltro = false;
-  if (filtrados === null) {
-    sinFiltro = true;
-    items = chats.map((c) => ({ nombre: c.nombre, texto: `"${recortar(c.ultimo)}"`, ts: c.ts }));
-  } else {
-    const porId = new Map(chats.map((c) => [c.chatId, c]));
-    items = filtrados.map((f) => {
-      const c = porId.get(f.chatId);
-      return { nombre: c.nombre, texto: f.que_piden || `"${recortar(c.ultimo)}"`, ts: c.ts };
+  if (sinVer.length) {
+    const contactos = await obtenerContactos().catch(() => new Map());
+    const chats = sinVer.map((c) => {
+      const ultimoAjeno = [...c.mensajes].reverse().find((m) => !m.es_propio);
+      return {
+        chatId: c.chat_id,
+        nombre: contactos.get(c.chat_id) || ultimoAjeno?.remitente || resolverNombreIndiv(c.chat_id, contactos),
+        mensajes: c.mensajes,
+        ts: c.ts_ult,
+        ultimo: ultimoAjeno?.cuerpo || '',
+      };
     });
+    const filtrados = await filtrarSinResponder(chats);
+    if (filtrados === null) {
+      sinFiltro = true; // se reintenta en el próximo digest
+    } else {
+      const espera = new Map(filtrados.map((f) => [f.chatId, f]));
+      for (const c of chats) {
+        const f = espera.get(c.chatId);
+        const r = await guardarPendiente({
+          clave: clave(c.chatId, c.ts),
+          tipo: 'responder',
+          titulo: f?.que_piden || `Te escribió: "${recortar(c.ultimo, 90)}"`,
+          origen: c.nombre,
+          fuente: 'sin_responder',
+          ref: c.chatId,
+        });
+        if (!r) continue;
+        if (!f) await cerrarPendientes([r.id], 'ignorado');
+        else if (r.nuevo) nuevos++;
+      }
+    }
   }
-  items.sort((a, b) => a.ts - b.ts); // lo que hace más tiempo espera, primero
-  console.log(`[Sin responder] ${chats.length} chats sin respuesta, ${items.length} esperan algo de vos${sinFiltro ? ' (sin filtro: falló Gemini)' : ''}`);
-  return { items, sinFiltro };
+  const cerrados = await cerrarSinResponderSalvo(claves);
+  console.log(`[Sin responder] ${candidatos.length} chats sin respuesta, ${nuevos} nuevos para responder, ${cerrados} cerrados (ya contestaste o vencieron)${sinFiltro ? ' — falló Gemini, se reintenta' : ''}`);
+  return { nuevos, cerrados, sinFiltro };
 }
 
-function formatearSinResponder({ items = [], sinFiltro = false } = {}) {
-  if (!items.length) return '';
-  const lineas = ['💬 *Te escribieron y no respondiste*'];
-  if (sinFiltro) lineas.push('_(no pude filtrarlos con la IA, te muestro todos)_');
-  items.forEach((i) => lineas.push(`• *${i.nombre}* (${haceCuanto(i.ts)}): ${i.texto}`));
-  return lineas.join('\n');
+/** Correos que mandó Apps Script → pendientes (acciones, vencimientos, turnos). */
+async function procesarCorreos() {
+  const correos = await obtenerCorreosSinProcesar(40);
+  if (!correos.length) return { revisados: 0, nuevos: 0 };
+  const r = await analizarCorreos(correos);
+  if (r === null) {
+    await marcarCorreos(correos.map((c) => c.gmail_id), { fallo: true });
+    return { revisados: 0, nuevos: 0, error: true };
+  }
+  const porId = new Map(correos.map((c) => [c.gmail_id, c]));
+  let nuevos = 0;
+  for (const x of r) {
+    const tipo = x.clase === 'accion' ? 'mail' : x.clase === 'vencimiento' ? 'pago' : x.clase === 'evento' ? (x.fecha_limite ? 'evento' : 'mail') : null;
+    if (!tipo) continue;
+    const g = await guardarPendiente({ clave: `gm:${x.id}`, tipo, titulo: x.titulo, origen: `📧 ${remitenteCorto(porId.get(x.id)?.de)}`, fuente: 'gmail', ref: x.id, fecha_limite: x.fecha_limite });
+    if (g?.nuevo) nuevos++;
+  }
+  await marcarCorreos(correos.map((c) => c.gmail_id));
+  console.log(`[Gmail] ${correos.length} correos revisados, ${nuevos} pendientes nuevos`);
+  return { revisados: correos.length, nuevos };
+}
+
+/**
+ * Cumpleaños que aparecen en tus chats ("feliz cumple Marta!") y que no tenés
+ * cargados: se guardan sin marcar para que decidas si te importan. Si vos
+ * mismo saludaste, se marcan como importantes. Avanza por id de mensaje, como
+ * mucho 3 llamadas a Gemini por digest.
+ */
+async function detectarCumplesEnChats() {
+  let desde = Number(await obtenerAjuste('cumples_ultimo_id')) || 0;
+  let nuevos = 0;
+  for (let vuelta = 0; vuelta < 3; vuelta++) {
+    const msgs = await obtenerMensajesCumple(desde, 80);
+    if (!msgs.length) break;
+    const hallados = await detectarCumples(msgs);
+    if (hallados === null) break; // falló Gemini: se reintenta en el próximo digest
+    const conocidos = await obtenerCumples();
+    for (const h of hallados) {
+      if (asistente.cumpleConocido(h.nombre, conocidos)) continue;
+      const r = await guardarCumple({
+        clave: `wa:${asistente.normalizarNombre(h.nombre)}`,
+        nombre: h.nombre, dia: h.dia, mes: h.mes, fuente: 'wa',
+        nota: h.chat ? `visto en ${h.chat}` : 'visto en WhatsApp',
+        interesa: h.saludo_propio ? 1 : null,
+      });
+      if (r?.nuevo) { nuevos++; conocidos.push({ nombre: h.nombre }); }
+    }
+    desde = Number(msgs.at(-1).id);
+    await guardarAjuste('cumples_ultimo_id', desde);
+    if (msgs.length < 80) break;
+  }
+  if (nuevos) console.log(`[Cumples] ${nuevos} cumpleaños nuevos detectados en tus chats`);
+  return nuevos;
+}
+
+/** Marca con ⭐ los cumpleaños sin marcar de gente con la que hablás por WhatsApp. */
+async function sugerirCumplesDeChats() {
+  const [chats, contactos, cumples] = await Promise.all([obtenerChatsConRespuestaPropia(365), obtenerContactos(), obtenerCumples()]);
+  const sinMarcar = cumples.filter((c) => c.interesa == null && !Number(c.sugerido));
+  const ids = [];
+  for (const ch of chats) {
+    const nombre = contactos.get(ch.chat_id);
+    const c = nombre && asistente.cumpleConocido(nombre, sinMarcar);
+    if (c) ids.push(c.id);
+  }
+  return sugerirCumples(ids);
+}
+
+// Guarda un cumpleaños salvo que ya exista el mismo (nombre equivalente y misma
+// fecha) cargado desde otra fuente: Google y el iPhone suelen tener los mismos.
+async function guardarCumpleSinDuplicar(c, existentes) {
+  const igual = existentes.find((e) => Number(e.dia) === c.dia && Number(e.mes) === c.mes && asistente.cumpleConocido(c.nombre, [e]) && e.clave !== c.clave);
+  if (igual) return null;
+  const r = await guardarCumple(c);
+  if (r?.nuevo) existentes.push({ ...c, id: r.id });
+  return r;
+}
+
+/**
+ * Datos que llegan por /ingesta:
+ *  - fuente "google" (apps-script/BotWP.gs): correos, agenda y cumples en JSON.
+ *  - fuente "iphone" (Atajo de iOS): cumples_texto y agenda_texto, una línea
+ *    por ítem (ver asistente.parsearCumplesTexto / parsearAgendaTexto).
+ */
+async function ingestaGoogle(datos = {}) {
+  const fuente = datos.fuente === 'iphone' ? 'iphone' : 'google';
+  const res = { fuente, correos: 0, agenda: null, cumples: null };
+  try {
+    if (Array.isArray(datos.correos)) res.correos = await guardarCorreos(datos.correos.slice(0, 100));
+    const agenda = Array.isArray(datos.agenda) ? datos.agenda : typeof datos.agenda_texto === 'string' ? asistente.parsearAgendaTexto(datos.agenda_texto) : null;
+    if (agenda) {
+      await reemplazarAgendaGoogle(agenda.slice(0, 300), fuente);
+      res.agenda = agenda.length;
+    }
+    const cumples = Array.isArray(datos.cumples)
+      ? datos.cumples.map((c) => ({ clave: `g:${c?.id}`, nombre: String(c?.nombre || '').slice(0, 80), dia: Number(c?.dia), mes: Number(c?.mes), anio: Number(c?.anio) || null, ok: Boolean(c?.id) }))
+      : typeof datos.cumples_texto === 'string'
+        ? asistente.parsearCumplesTexto(datos.cumples_texto).map((c) => ({ ...c, clave: `ios:${asistente.normalizarNombre(c.nombre)}|${c.dia}-${c.mes}`, anio: null, ok: true }))
+        : null;
+    if (cumples) {
+      const existentes = await obtenerCumples();
+      let n = 0;
+      for (const c of cumples.slice(0, 3000)) {
+        if (!c.ok || !c.nombre || !(c.dia >= 1 && c.dia <= 31) || !(c.mes >= 1 && c.mes <= 12)) continue;
+        const r = await guardarCumpleSinDuplicar({ clave: c.clave, nombre: c.nombre, dia: c.dia, mes: c.mes, anio: c.anio, fuente }, existentes);
+        if (r?.nuevo) n++;
+      }
+      res.cumples = n;
+      await sugerirCumplesDeChats();
+    }
+    await guardarAjuste(`${fuente}_ultima`, { ts: Math.floor(Date.now() / 1000), ...res });
+    console.log(`[${fuente === 'iphone' ? 'iPhone' : 'Google'}] Recibido: ${res.correos} correos nuevos${res.agenda != null ? `, ${res.agenda} eventos` : ''}${res.cumples != null ? `, ${res.cumples} cumpleaños nuevos` : ''}`);
+  } catch (err) {
+    console.error(`[Ingesta] Error procesando datos de ${fuente}:`, err.message);
+  }
+  return res;
+}
+
+// Eventos para "Próximos días": los guardados (WhatsApp/Gmail) + Google Calendar.
+function eventosAgenda(abiertos, agendaGoogle) {
+  return [
+    ...abiertos.filter((p) => p.tipo === 'evento' && p.fecha_limite).map((p) => ({ titulo: p.titulo, fecha: p.fecha_limite, origen: p.origen })),
+    ...agendaGoogle.map((e) => ({ titulo: e.titulo, fecha: e.inicio, origen: e.lugar ? `📆 ${e.lugar}` : e.fuente === 'iphone' ? '📱 Calendario' : '📆 Calendar' })),
+  ];
+}
+
+/**
+ * Arma el resumen (brief) con lo que hay en la base: pendientes abiertos,
+ * agenda, cumpleaños, el resumen corto de los grupos analizados ahora y las
+ * coincidencias con intereses. Devuelve { texto, meta, vacio }.
+ */
+async function armarBrief({ etiqueta = '', resumenesChats = [], coincidencias = [], nuevoDesde = 0, aviso = '', pie = '' } = {}) {
+  const hoy = asistente.hoyISO();
+  const cfg = config.asistente || {};
+  const [abiertos, agendaG, cumples] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples()]);
+  const pend = asistente.seccionPendientes(abiertos, { hoy, max: cfg.max_pendientes ?? 15, nuevoDesde });
+  const eventos = eventosAgenda(abiertos, agendaG);
+  const agenda = asistente.seccionAgenda(eventos, { hoy, dias: cfg.dias_agenda ?? 7 });
+  const secCumples = asistente.seccionCumples(cumples, { hoy, dias: cfg.dias_cumples ?? 7, recienDesde: nuevoDesde || Math.floor(Date.now() / 1000) - 86400 });
+  const grupos = asistente.seccionGruposCorta(resumenesChats, { maxPorGrupo: cfg.temas_por_grupo ?? 3, hoy, marcaFecha: formato.marcaFecha });
+  const intereses = formatearIntereses(coincidencias);
+
+  const resolver = asistente.ordenarPendientes(abiertos.filter((p) => p.tipo !== 'evento'), hoy);
+  const items = [
+    ...resolver.slice(0, 10).map((p) => `${p.titulo}${p.origen ? ` (${p.origen})` : ''}${p.fecha_limite ? `, fecha ${p.fecha_limite}` : ''}`),
+    ...eventos.filter((e) => String(e.fecha).slice(0, 10) === hoy).map((e) => `Hoy: ${e.titulo}`),
+    ...cumples.filter((c) => Number(c.interesa) === 1 && asistente.proximoCumple(Number(c.dia), Number(c.mes), hoy).dias === 0).map((c) => `Hoy cumple años ${c.nombre}`),
+  ];
+  const titular = items.length ? await generarTitular(items) : '';
+  const vacio = !pend.total && !agenda && !secCumples && !grupos.texto && !intereses;
+  const texto = asistente.formatearBrief({
+    nombre: (config.nombre_dueno || '').trim(),
+    etiqueta, titular,
+    pendientes: [aviso, pend.texto].filter(Boolean).join('\n\n'),
+    agenda, cumples: secCumples, grupos: grupos.texto, intereses, pie,
+  });
+  const hoyEventos = eventos.filter((e) => String(e.fecha).slice(0, 10) === hoy).sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)));
+  const cumplesHoy = cumples.filter((c) => Number(c.interesa) === 1 && asistente.proximoCumple(Number(c.dia), Number(c.mes), hoy).dias === 0);
+  const meta = {
+    titular,
+    hoyLineas: [
+      ...hoyEventos.slice(0, 3).map((e) => `📅 ${String(e.fecha).slice(11, 16) || 'Hoy'} ${recortar(e.titulo, 70)}`),
+      ...cumplesHoy.map((c) => `🎂 Cumple ${c.nombre}`),
+    ],
+    pendientes: pend.total,
+    urgentes: pend.urgentes,
+    pendientesTop: resolver.slice(0, 5).map((p) => `${asistente.ICONO_TIPO[p.tipo] || '•'} ${asistente.urgencia(p.fecha_limite, hoy).tag}${recortar(p.titulo, 90)}${p.origen ? ` (${p.origen})` : ''}`),
+    gruposConNovedades: resumenesChats.filter((g) => (g.temas || []).length).length,
+    nSinResponder: abiertos.filter((p) => p.tipo === 'responder').length,
+    nIntereses: coincidencias.length,
+  };
+  // Lo que la app muestra del último resumen (lo demás lo lee en vivo de la base).
+  const datos = { titular, grupos: grupos.texto, intereses };
+  return { texto, meta, vacio, datos };
+}
+
+// ── Comandos desde tu chat de WhatsApp ──────────────────────────────────────
+
+async function aplicarComando(c) {
+  const hoy = asistente.hoyISO();
+  switch (c.tipo) {
+    case 'ayuda':
+      return asistente.textoAyuda();
+    case 'lista': {
+      const [abiertos, agendaG] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle()]);
+      const p = asistente.seccionPendientes(abiertos, { hoy, max: 40 });
+      const a = asistente.seccionAgenda(eventosAgenda(abiertos, agendaG), { hoy, dias: 14, max: 20 });
+      return [p.texto, a].filter(Boolean).join('\n\n');
+    }
+    case 'cumples': {
+      const s = asistente.seccionCumples(await obtenerCumples(), { hoy, dias: 30, maxSinMarcar: 15 });
+      return s || '🎂 No hay cumpleaños en los próximos 30 días. Podés agregar uno: *cumple Martín 14/3*.';
+    }
+    case 'app':
+      return `📱 *Tu app:* ${linkPanel('/app')}\n_Abrila en Safari → Compartir → «Agregar a inicio» y queda como una app más._`;
+    case 'resumen':
+      generarDigest('a pedido').catch((err) => console.error('[Comando resumen]', err.message));
+      return '📋 Armando tu resumen, te llega en un par de minutos.';
+    case 'cerrar': {
+      if (!c.ids?.length) return '¿Cuál? Mandame el número, por ejemplo *listo 3*. Escribí *pendientes* para ver la lista.';
+      const filas = await cerrarPendientes(c.ids, c.estado || 'hecho');
+      if (!filas.length) return `No encontré pendientes abiertos con ${c.ids.length > 1 ? 'esos números' : 'ese número'} (${c.ids.join(', ')}). Escribí *pendientes* para ver la lista.`;
+      const icono = c.estado === 'descartado' ? '🗑️ Descartado' : '✅ Listo';
+      return `${icono}:\n${filas.map((p) => `• ~${recortar(p.titulo, 100)}~`).join('\n')}`;
+    }
+    case 'posponer': {
+      const p = await posponerPendiente(c.id, c.fecha);
+      return p ? `🗓️ *${p.id}* pasa a *${asistente.fechaCorta(c.fecha)}*: ${recortar(p.titulo, 100)}` : `No encontré el pendiente abierto *${c.id}*.`;
+    }
+    case 'crear': {
+      const r = await guardarPendiente({ clave: `manual:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`, tipo: 'recordatorio', titulo: c.titulo, origen: 'vos', fuente: 'manual', fecha_limite: c.fecha || null });
+      if (!r) return '⚠️ No pude guardarlo (falló la base). Probá de nuevo en un rato.';
+      const conHora = c.fecha && c.fecha.length > 10;
+      return `📝 Anotado como *${r.id}*${c.fecha ? ` para *${asistente.fechaCorta(c.fecha)}*` : ''}: ${c.titulo}${conHora ? '\n_Te aviso a esa hora._' : ''}`;
+    }
+    case 'marcar_cumple': {
+      const filas = await marcarCumples(c.ids, c.interesa);
+      if (!filas.length) return `No encontré cumpleaños con ${c.ids.join(', ')}.`;
+      return c.interesa ? `⭐ Te voy a avisar: ${filas.map((f) => f.nombre).join(', ')}` : `👍 No te muestro más: ${filas.map((f) => f.nombre).join(', ')}`;
+    }
+    case 'agregar_cumple': {
+      const r = await guardarCumple({ clave: `m:${asistente.normalizarNombre(c.nombre)}`, nombre: c.nombre, dia: c.dia, mes: c.mes, anio: c.anio || null, fuente: 'manual', interesa: 1 });
+      if (!r) return '⚠️ No pude guardarlo (falló la base).';
+      if (!r.nuevo) await marcarCumples([r.id], 1);
+      return `🎂 Anotado: *${c.nombre}*, ${c.dia}/${c.mes}. Te aviso ese día.`;
+    }
+    default:
+      return null;
+  }
+}
+
+async function responderPregunta(texto, buscar, abiertos) {
+  const palabras = buscar.length ? buscar : asistente.sinAcentos(texto).split(/[^a-z0-9ñ]+/).filter((w) => w.length >= 4);
+  const [mensajes, agendaG] = await Promise.all([buscarMensajes(palabras, { dias: 30, limite: 80 }), obtenerAgendaGoogle()]);
+  const r = await responderConsulta(texto, { mensajes, pendientes: abiertos, agenda: agendaG.map((e) => ({ titulo: e.titulo, inicio: e.inicio })) });
+  return r || '⚠️ No pude responder ahora (falló la IA). Probá en un rato.';
+}
+
+/** Interpreta y ejecuta lo que JO escribió. Devuelve el texto de la respuesta. */
+async function ejecutarComando(texto) {
+  const hoy = asistente.hoyISO();
+  const rapido = asistente.parsearComando(texto, hoy);
+  if (rapido) return aplicarComando(rapido);
+  const abiertos = await obtenerPendientes();
+  const g = await interpretarComando(texto, abiertos, hoy);
+  if (!g) return '🤔 No pude interpretarlo ahora (falló la IA). Probá con un comando: escribí *ayuda*.';
+  switch (g.accion) {
+    case 'cerrar':
+    case 'descartar':
+      return aplicarComando({ tipo: 'cerrar', ids: g.ids, estado: g.accion === 'cerrar' ? 'hecho' : 'descartado' });
+    case 'posponer':
+      return g.ids.length && g.fecha ? aplicarComando({ tipo: 'posponer', id: g.ids[0], fecha: g.fecha }) : '¿Cuál y para cuándo? Por ejemplo: *posponer 3 viernes*.';
+    case 'crear':
+      if (g.titulo) return aplicarComando({ tipo: 'crear', titulo: g.titulo, fecha: g.fecha });
+      break;
+    case 'cumple':
+      if (g.nombre && g.dia && g.mes) return aplicarComando({ tipo: 'agregar_cumple', nombre: g.nombre, dia: g.dia, mes: g.mes });
+      break;
+    case 'consulta':
+      return responderPregunta(texto, g.buscar, abiertos);
+    default:
+      break;
+  }
+  return g.respuesta || '🤔 No te entendí. Escribí *ayuda* para ver lo que puedo hacer.';
+}
+
+async function manejarComando(texto) {
+  if (config.asistente?.comandos === false) return;
+  let respuesta;
+  try {
+    respuesta = await ejecutarComando(texto);
+  } catch (err) {
+    console.error(`[Comando] Error:`, err.message);
+    respuesta = '⚠️ Algo falló al hacerlo. Probá de nuevo en un rato.';
+  }
+  if (!respuesta) return;
+  try {
+    await enviarTextoLibre(respuesta);
+  } catch (err) {
+    console.error(`[Comando] No se pudo responder por WhatsApp:`, err.message);
+  }
+}
+
+// Recordatorios con hora ("recordame mañana a las 18 ..."): aviso por WhatsApp y
+// ntfy a esa hora. Se revisa cada 5 minutos.
+async function avisarRecordatorios() {
+  const ahora = new Date().toLocaleString('sv-SE', { timeZone: TZ }).slice(0, 16);
+  const vencidos = await obtenerRecordatoriosParaAvisar(ahora);
+  for (const p of vencidos) {
+    const texto = `⏰ *Recordatorio* (${p.id}): ${p.titulo}\n_Respondé «listo ${p.id}» o «posponer ${p.id} mañana»._`;
+    let ok = false;
+    if (porWhatsApp()) {
+      try { ok = estaConectado() && await enviarTextoLibre(texto); } catch (err) { console.error(`[Recordatorio] Error enviando:`, err.message); }
+    }
+    postNtfy(`⏰ ${recortar(p.titulo, 60)}`, `Recordatorio (${p.id}): ${p.titulo}`, { prioridad: 'high', tags: ['alarm_clock'], click: `${urlPublica()}/app`, acciones: [{ etiqueta: 'Abrir app', url: `${urlPublica()}/app` }] });
+    await marcarRecordatorioAvisado(p.id);
+    console.log(`[Recordatorio] Avisado #${p.id}${ok ? ' (WhatsApp y ntfy)' : ' (ntfy)'}`);
+  }
 }
 
 let estadoWA = 'arrancando';
@@ -517,6 +772,21 @@ function leerBody(req) {
     let body = '';
     req.on('data', (chunk) => { body += chunk.toString(); });
     req.on('end', () => resolve(new URLSearchParams(body)));
+    req.on('error', reject);
+  });
+}
+
+// Cuerpo crudo de un POST, con tope de tamaño (para /ingesta).
+function leerCuerpo(req, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const partes = [];
+    let total = 0;
+    req.on('data', (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) { reject(new Error('cuerpo demasiado grande')); req.destroy?.(); return; }
+      partes.push(Buffer.from(chunk));
+    });
+    req.on('end', () => resolve(Buffer.concat(partes).toString('utf8')));
     req.on('error', reject);
   });
 }
@@ -623,7 +893,7 @@ async function enviarResumen(texto) {
   const ok = await enviarTextoLibre(textoParaWhatsApp(texto));
   if (ok && clavePanel) {
     try {
-      await enviarTextoLibre(`⚙️ *Tu panel:* ${linkPanel('/')}`);
+      await enviarTextoLibre(`📱 *Tu app:* ${linkPanel('/app')}`);
     } catch (err) {
       console.error(`[Panel] No se pudo mandar el link tras el resumen:`, err.message);
     }
@@ -658,7 +928,7 @@ function haceCuantoCorto(ts) {
 
 // Próximo disparo de los crons "M H * * *" en hora de Argentina.
 function proximoDigest() {
-  const exprs = config.resumen?.horas_digest || ['0 11 * * *', '0 21 * * *'];
+  const exprs = config.resumen?.horas_digest || ['30 8 * * *', '30 20 * * *'];
   const horarios = exprs
     .map((e) => /^(\d+)\s+(\d+)\s+\*\s+\*\s+\*$/.exec(String(e).trim()))
     .filter(Boolean)
@@ -672,8 +942,12 @@ function proximoDigest() {
 }
 
 async function estadoPanel() {
-  const [ultimo, pendientes] = await Promise.all([ultimoReporte('digest'), contarPendientes()]);
+  const [ultimo, pendientes, abiertos, cumples, google, iphone] = await Promise.all([ultimoReporte('digest'), contarPendientes(), obtenerPendientes(), obtenerCumples(), obtenerAjuste('google_ultima'), obtenerAjuste('iphone_ultima')]);
   return {
+    nPendientes: abiertos.filter((p) => p.tipo !== 'evento').length,
+    nCumplesSinMarcar: cumples.filter((c) => c.interesa == null).length,
+    google: google?.ts ? haceCuantoCorto(google.ts) : null,
+    iphone: iphone?.ts ? haceCuantoCorto(iphone.ts) : null,
     nombre: (config.nombre_dueno || '').trim(),
     conexion: estadoWA === 'conectado' ? 'conectado' : estadoWA === 'standby' ? 'standby' : 'reconectando',
     ultimoDigest: ultimo ? {
@@ -706,6 +980,151 @@ function aplicarConfigUsuario(cu) {
   }
   fs.writeFileSync(RUTA_CONFIG, JSON.stringify(actual, null, 2), 'utf8');
   recargarConfig();
+}
+
+// ── API de la app ───────────────────────────────────────────────────────────
+// JSON para app.js. Misma cookie que el panel. Las respuestas de texto con
+// formato de WhatsApp van ya convertidas a HTML seguro (htmlDesdeTexto).
+
+function responderJSON(res, datos, status = 200) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(datos));
+}
+
+// Etiqueta corta y nivel de urgencia de una fecha, para la app.
+function etiquetaFecha(fecha, hoy) {
+  const iso = String(fecha || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return { cuando: '', nivel: 'sin' };
+  const hora = String(fecha).slice(11, 16);
+  const d = asistente.diasEntre(hoy, iso);
+  if (d < 0) return { cuando: `venció ${asistente.fechaCorta(iso)}`, nivel: 'vencido' };
+  if (d === 0) return { cuando: hora ? `hoy ${hora}` : 'hoy', nivel: 'hoy' };
+  if (d === 1) return { cuando: hora ? `mañana ${hora}` : 'mañana', nivel: 'manana' };
+  return { cuando: asistente.fechaCorta(fecha), nivel: d <= 7 ? 'semana' : 'despues' };
+}
+
+function pendienteParaApp(p, hoy) {
+  return { id: Number(p.id), tipo: p.tipo, titulo: p.titulo, origen: p.origen || '', fecha: p.fecha_limite || null, ...etiquetaFecha(p.fecha_limite, hoy) };
+}
+
+function cumpleParaApp(c, hoy) {
+  const prox = asistente.proximoCumple(Number(c.dia), Number(c.mes), hoy);
+  return {
+    id: Number(c.id), nombre: c.nombre, dia: Number(c.dia), mes: Number(c.mes), dias: prox.dias,
+    cuando: prox.dias === 0 ? 'hoy' : prox.dias === 1 ? 'mañana' : asistente.fechaCorta(prox.iso),
+    edad: c.anio && Number(c.anio) > 1900 ? Number(prox.iso.slice(0, 4)) - Number(c.anio) : null,
+    interesa: c.interesa == null ? null : Number(c.interesa), sugerido: Boolean(Number(c.sugerido)), fuente: c.fuente, nota: c.nota || '',
+  };
+}
+
+async function datosHoy() {
+  const hoy = asistente.hoyISO();
+  const [abiertos, agendaG, cumples, brief, ultimo] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples(), obtenerAjuste('ultimo_brief'), ultimoReporte('digest')]);
+  const hasta = asistente.sumarDias(hoy, 7);
+  const vistos = new Set();
+  const agenda = eventosAgenda(abiertos, agendaG)
+    .filter((e) => { const iso = String(e.fecha).slice(0, 10); return iso >= hoy && iso <= hasta; })
+    .sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)))
+    .filter((e) => { const k = `${String(e.fecha).slice(0, 10)}|${asistente.normalizarNombre(e.titulo).slice(0, 40)}`; if (vistos.has(k)) return false; vistos.add(k); return true; })
+    .map((e) => ({ titulo: e.titulo, origen: e.origen || '', dia: String(e.fecha).slice(0, 10), diaTexto: asistente.fechaCorta(String(e.fecha).slice(0, 10)), hora: String(e.fecha).slice(11, 16), ...etiquetaFecha(e.fecha, hoy) }));
+  const lista = cumples.map((c) => cumpleParaApp(c, hoy));
+  const h = horaActual();
+  return {
+    nombre: (config.nombre_dueno || '').trim(),
+    saludo: h < 13 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches',
+    fecha: (() => { const f = new Date().toLocaleDateString('es-AR', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' }); return f.charAt(0).toUpperCase() + f.slice(1); })(),
+    titular: brief?.titular || '',
+    pendientes: asistente.ordenarPendientes(abiertos.filter((p) => p.tipo !== 'evento'), hoy).map((p) => pendienteParaApp(p, hoy)),
+    agenda,
+    cumples: {
+      importan: lista.filter((c) => c.interesa === 1 && c.dias <= 7).sort((a, b) => a.dias - b.dias),
+      sinMarcar: lista.filter((c) => c.interesa === null && c.dias <= 7).sort((a, b) => b.sugerido - a.sugerido || a.dias - b.dias).slice(0, 8),
+      totalSinMarcar: lista.filter((c) => c.interesa === null).length,
+    },
+    grupos: brief?.grupos ? htmlDesdeTexto(brief.grupos) : '',
+    intereses: brief?.intereses ? htmlDesdeTexto(brief.intereses) : '',
+    ultimo: ultimo ? { id: Number(ultimo.id), hace: haceCuantoCorto(ultimo.creado_en), detalle: brief?.idDetalle || null } : null,
+    whatsapp: estadoWA === 'conectado' ? 'conectado' : estadoWA,
+  };
+}
+
+async function manejarApi(ruta, metodo, req, res, url) {
+  const hoy = asistente.hoyISO();
+  let cuerpo = {};
+  if (metodo === 'POST') {
+    try { cuerpo = JSON.parse((await leerCuerpo(req, 64 * 1024)) || '{}'); } catch { return responderJSON(res, { ok: false, error: 'JSON inválido' }, 400); }
+  }
+  if (ruta === '/api/hoy' && metodo === 'GET') return responderJSON(res, await datosHoy());
+
+  if (ruta === '/api/pendientes' && metodo === 'GET') {
+    const [abiertos, cerrados] = await Promise.all([obtenerPendientes(), obtenerPendientesCerrados(14, 30)]);
+    return responderJSON(res, {
+      abiertos: asistente.ordenarPendientes(abiertos, hoy).map((p) => pendienteParaApp(p, hoy)),
+      cerrados: cerrados.map((p) => ({ id: Number(p.id), titulo: p.titulo, estado: p.estado })),
+    });
+  }
+  if (ruta === '/api/pendientes' && metodo === 'POST') {
+    const id = Number(cuerpo.id);
+    switch (cuerpo.accion) {
+      case 'hecho':
+      case 'descartado':
+        return responderJSON(res, { ok: (await cerrarPendientes([id], cuerpo.accion)).length > 0 });
+      case 'reabrir':
+        return responderJSON(res, { ok: await reabrirPendiente(id) });
+      case 'posponer': {
+        const fecha = /^\d{4}-\d{2}-\d{2}( \d{2}:\d{2})?$/.test(cuerpo.fecha || '') ? cuerpo.fecha : asistente.fechaDesdeTexto(String(cuerpo.fecha || ''), hoy).fecha;
+        if (!fecha) return responderJSON(res, { ok: false, error: 'No entendí la fecha' }, 400);
+        const p = await posponerPendiente(id, fecha);
+        return responderJSON(res, { ok: Boolean(p), cuando: etiquetaFecha(fecha, hoy).cuando });
+      }
+      case 'crear': {
+        // Texto libre: «llamar al plomero el jueves a las 10» → título + fecha.
+        const { fecha, resto } = asistente.fechaDesdeTexto(String(cuerpo.texto || '').slice(0, 200), hoy);
+        const titulo = resto.replace(/^(recordame|recorda|anota)\s+/i, '').trim();
+        if (!titulo) return responderJSON(res, { ok: false, error: 'Escribí qué hay que hacer' }, 400);
+        const r = await guardarPendiente({ clave: `manual:${Date.now()}:${Math.random().toString(36).slice(2, 6)}`, tipo: 'recordatorio', titulo: titulo.charAt(0).toUpperCase() + titulo.slice(1), origen: 'vos', fuente: 'manual', fecha_limite: fecha });
+        return responderJSON(res, { ok: Boolean(r), id: r?.id, fecha, cuando: etiquetaFecha(fecha, hoy).cuando });
+      }
+      default:
+        return responderJSON(res, { ok: false, error: 'acción desconocida' }, 400);
+    }
+  }
+
+  if (ruta === '/api/cumples' && metodo === 'GET') {
+    return responderJSON(res, { cumples: (await obtenerCumples()).map((c) => cumpleParaApp(c, hoy)).sort((a, b) => a.dias - b.dias) });
+  }
+  if (ruta === '/api/cumples' && metodo === 'POST') {
+    if (['si', 'no', 'nada'].includes(cuerpo.accion)) {
+      const filas = await marcarCumples((cuerpo.ids || []).slice(0, 500), cuerpo.accion === 'si' ? 1 : cuerpo.accion === 'no' ? 0 : null);
+      return responderJSON(res, { ok: filas.length > 0 });
+    }
+    if (cuerpo.accion === 'agregar') {
+      const nombre = String(cuerpo.nombre || '').trim().slice(0, 80);
+      const dia = Number(cuerpo.dia);
+      const mes = Number(cuerpo.mes);
+      if (!nombre || !(dia >= 1 && dia <= 31) || !(mes >= 1 && mes <= 12)) return responderJSON(res, { ok: false, error: 'Faltan nombre, día o mes' }, 400);
+      const r = await guardarCumple({ clave: `m:${asistente.normalizarNombre(nombre)}`, nombre, dia, mes, fuente: 'manual', interesa: 1 });
+      if (r && !r.nuevo) await marcarCumples([r.id], 1);
+      return responderJSON(res, { ok: Boolean(r) });
+    }
+    return responderJSON(res, { ok: false, error: 'acción desconocida' }, 400);
+  }
+
+  if (ruta === '/api/preguntar' && metodo === 'POST') {
+    const texto = String(cuerpo.texto || '').trim().slice(0, 600);
+    if (!texto) return responderJSON(res, { ok: false, error: 'vacío' }, 400);
+    let respuesta;
+    try { respuesta = await ejecutarComando(texto); } catch (err) { respuesta = '⚠️ Algo falló. Probá de nuevo en un rato.'; console.error('[App] Error en pregunta:', err.message); }
+    return responderJSON(res, { ok: true, html: htmlDesdeTexto(respuesta || '🤔 No te entendí.').replace(/\n/g, '<br>') });
+  }
+
+  if (ruta === '/api/resumen' && metodo === 'POST') {
+    generarDigest('a pedido').catch((err) => console.error('[App resumen]', err.message));
+    return responderJSON(res, { ok: true });
+  }
+  return responderJSON(res, { ok: false, error: 'no existe' }, 404);
 }
 
 // ── Servidor ────────────────────────────────────────────────────────────────
@@ -786,8 +1205,45 @@ function iniciarServidor() {
         return;
       }
 
-      if (!botOperativo() && !['/reportes', '/reporte', '/configurar', '/sesion'].includes(ruta)) {
+      // Apps Script de Google manda mails, agenda y cumpleaños. Se autentica con
+      // la clave del panel en un header; responde al toque y procesa después.
+      if (ruta === '/ingesta' && metodo === 'POST') {
+        res.setHeader('Content-Type', 'application/json');
+        if (!claveValida(req.headers?.['x-clave'])) {
+          res.statusCode = 401;
+          res.end(JSON.stringify({ ok: false, error: 'clave inválida' }));
+          return;
+        }
+        let datos;
+        try {
+          datos = JSON.parse(await leerCuerpo(req, 3 * 1024 * 1024));
+        } catch (err) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ ok: false, error: 'JSON inválido o demasiado grande' }));
+          return;
+        }
+        const lineas = (t) => (typeof t === 'string' ? t.split(/\r?\n/).filter((l) => l.trim()).length : null);
+        res.end(JSON.stringify({ ok: true, correos: (datos.correos || []).length, agenda: Array.isArray(datos.agenda) ? datos.agenda.length : lineas(datos.agenda_texto) ?? 0, cumples: Array.isArray(datos.cumples) ? datos.cumples.length : lineas(datos.cumples_texto) }));
+        ingestaGoogle(datos).catch((err) => console.error('[Google]', err.message));
+        return;
+      }
+
+      if (!botOperativo() && !['/reportes', '/reporte', '/configurar', '/sesion', '/pendientes', '/cumples', '/google', '/iphone', '/app', '/manifest.webmanifest', '/icono.png', '/apple-touch-icon.png'].includes(ruta) && !ruta.startsWith('/api/')) {
         enviarHTML(res, await paginaSegunEstado());
+        return;
+      }
+
+      if (ruta === '/icono.png' || ruta === '/apple-touch-icon.png') {
+        res.setHeader('Content-Type', 'image/png');
+        res.setHeader('Cache-Control', 'public, max-age=604800');
+        res.end(app.ICONO_PNG);
+        return;
+      }
+
+      if (ruta.startsWith('/api/') && !claveValida(leerCookie(req, COOKIE_PANEL))) {
+        res.statusCode = 401;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ ok: false, error: 'sin acceso' }));
         return;
       }
 
@@ -866,6 +1322,97 @@ function iniciarServidor() {
         return;
       }
 
+      if (ruta === '/pendientes') {
+        if (metodo === 'POST') {
+          const p = await leerBody(req);
+          const accion = p.get('accion');
+          const id = Number(p.get('id'));
+          let msg = '';
+          if (accion === 'hecho' || accion === 'descartado') msg = (await cerrarPendientes([id], accion)).length ? (accion === 'hecho' ? 'Listo, lo di por hecho.' : 'Descartado.') : '';
+          else if (accion === 'posponer' && /^\d{4}-\d{2}-\d{2}$/.test(p.get('fecha') || '')) msg = (await posponerPendiente(id, p.get('fecha'))) ? 'Fecha cambiada.' : '';
+          else if (accion === 'reabrir') msg = (await reabrirPendiente(id)) ? 'Reabierto.' : '';
+          else if (accion === 'crear' && (p.get('titulo') || '').trim()) {
+            const fecha = /^\d{4}-\d{2}-\d{2}$/.test(p.get('fecha') || '') ? p.get('fecha') : null;
+            const r = await guardarPendiente({ clave: `manual:${Date.now()}`, tipo: 'recordatorio', titulo: p.get('titulo').trim().slice(0, 200), origen: 'vos', fuente: 'manual', fecha_limite: fecha });
+            msg = r ? `Agregado como ${r.id}.` : '';
+          }
+          redirigir(res, `/pendientes${msg ? `?ok=${encodeURIComponent(msg)}` : ''}`);
+          return;
+        }
+        const [abiertos, cerrados] = await Promise.all([obtenerPendientes(), obtenerPendientesCerrados(14, 40)]);
+        const hoy = asistente.hoyISO();
+        enviarHTML(res, panel.paginaPendientes({ abiertos: asistente.ordenarPendientes(abiertos, hoy), cerrados, hoy, mensaje: url.searchParams.get('ok') || '' }));
+        return;
+      }
+
+      if (ruta === '/cumples') {
+        if (metodo === 'POST') {
+          const p = await leerBody(req);
+          const accion = p.get('accion');
+          let msg = '';
+          if (accion === 'si' || accion === 'no') {
+            const filas = await marcarCumples(p.getAll('ids'), accion === 'si' ? 1 : 0);
+            msg = filas.length ? `${accion === 'si' ? '⭐ Te aviso' : '✖ Ocultos'}: ${filas.length}` : 'No elegiste ninguno.';
+          } else if (accion === 'agregar') {
+            const nombre = (p.get('nombre') || '').trim().slice(0, 80);
+            const dia = Number(p.get('dia'));
+            const mes = Number(p.get('mes'));
+            if (nombre && dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12) {
+              const r = await guardarCumple({ clave: `m:${asistente.normalizarNombre(nombre)}`, nombre, dia, mes, anio: Number(p.get('anio')) || null, fuente: 'manual', interesa: 1 });
+              if (r && !r.nuevo) await marcarCumples([r.id], 1);
+              msg = r ? `Agregado: ${nombre}` : '';
+            } else msg = 'Faltan datos: nombre, día y mes.';
+          }
+          redirigir(res, `/cumples${msg ? `?ok=${encodeURIComponent(msg)}` : ''}`);
+          return;
+        }
+        const hoy = asistente.hoyISO();
+        const cumples = (await obtenerCumples()).map((c) => ({ ...c, prox: asistente.proximoCumple(Number(c.dia), Number(c.mes), hoy) }));
+        enviarHTML(res, panel.paginaCumples({ cumples, mensaje: url.searchParams.get('ok') || '' }));
+        return;
+      }
+
+      if (ruta === '/app') {
+        enviarHTML(res, app.paginaApp({ nombre: (config.nombre_dueno || '').trim() }));
+        return;
+      }
+
+      if (ruta === '/manifest.webmanifest') {
+        // start_url lleva la clave: la app instalada en el iPhone tiene su propio
+        // almacenamiento (no ve la cookie de Safari) y entra con ella la primera vez.
+        res.setHeader('Content-Type', 'application/manifest+json');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(JSON.stringify(app.manifiesto(`/app?k=${encodeURIComponent(clavePanel || '')}`)));
+        return;
+      }
+
+      if (ruta.startsWith('/api/')) {
+        await manejarApi(ruta, metodo, req, res, url);
+        return;
+      }
+
+      if (ruta === '/iphone') {
+        const ultima = await obtenerAjuste('iphone_ultima');
+        const partes = ultima ? [ultima.cumples != null ? `${ultima.cumples} cumples nuevos` : '', ultima.agenda != null ? `${ultima.agenda} eventos` : ''].filter(Boolean).join(', ') : '';
+        enviarHTML(res, panel.paginaIphone({ url: urlPublica(), clave: clavePanel || '', ultima: ultima?.ts ? haceCuantoCorto(ultima.ts) : null, resumen: partes }));
+        return;
+      }
+
+      if (ruta === '/google') {
+        const ultima = await obtenerAjuste('google_ultima');
+        let script = '';
+        try {
+          script = fs.readFileSync(path.join(__dirname, 'apps-script', 'BotWP.gs'), 'utf8')
+            .replace('{{BOT_URL}}', urlPublica())
+            .replace('{{BOT_CLAVE}}', clavePanel || '');
+        } catch (err) {
+          console.error(`[Google] No encontré apps-script/BotWP.gs:`, err.message);
+        }
+        const partes = ultima ? [`${ultima.correos ?? 0} mails nuevos`, ultima.agenda != null ? `${ultima.agenda} eventos` : '', ultima.cumples != null ? `${ultima.cumples} cumples nuevos` : ''].filter(Boolean).join(', ') : '';
+        enviarHTML(res, panel.paginaGoogle({ script, ultima: ultima?.ts ? haceCuantoCorto(ultima.ts) : null, resumen: partes }));
+        return;
+      }
+
       if (ruta === '/configurar' && metodo === 'GET') {
         const [chatsDB, contactos] = await Promise.all([obtenerChatsDistintos(30), obtenerContactos()]);
         enviarHTML(res, panel.paginaConfigurar({
@@ -919,17 +1466,19 @@ function iniciarServidor() {
 }
 
 /**
- * Analiza un conjunto de mensajes (grupales + individuales) y arma el digest.
- * Devuelve { texto, resumenesChats, resIndiv, idsProcesados, totalTemas, meta }.
- * No envía ni marca nada — eso lo deciden los callers (digest vs período).
+ * Analiza un conjunto de mensajes (grupales + individuales). Con
+ * `sincronizar`, pasa lo encontrado a la lista de pendientes. Devuelve
+ * { resumenesChats, conversaciones, coincidencias, idsProcesados,
+ *   erroresAnalisis, detalle }. No envía ni marca nada.
  */
-async function analizarLote(todos, etiqueta, sinResponder = null) {
+async function analizarLote(todos, etiqueta, { sincronizar = false } = {}) {
   const grupales = todos.filter((m) => m.chat_id?.endsWith('@g.us'));
   const individuales = todos.filter((m) => !m.chat_id?.endsWith('@g.us'));
 
   const contactos = await obtenerContactos().catch(() => new Map());
+  const porRef = sincronizar ? await pendientesPorChat() : new Map();
+  const abiertosDe = (chatId) => (porRef.get(chatId) || []).map((p) => ({ id: p.id, titulo: p.titulo }));
 
-  // Grupos: agrupar por chat y analizar cada uno
   const porChat = new Map();
   for (const m of grupales) {
     if (!porChat.has(m.chat_id)) porChat.set(m.chat_id, []);
@@ -939,6 +1488,7 @@ async function analizarLote(todos, etiqueta, sinResponder = null) {
   const idsProcesados = [];
   let erroresAnalisis = 0;
   let triviales = 0;
+  let nuevosPendientes = 0;
   // Un chat cuyos mensajes nuevos son todos "ok", "gracias", risas o emojis no
   // aporta nada: se da por leído sin gastar una llamada a Gemini.
   const soloTrivial = (lista) => {
@@ -954,10 +1504,12 @@ async function analizarLote(todos, etiqueta, sinResponder = null) {
     console.log(`[Análisis${etiqueta ? ' ' + etiqueta : ''}] "${chatNombre}" (${mensajesChat.length} mensajes)`);
     try {
       const opciones = obtenerOpcionesGrupo(chatNombre);
-      const { temas, menores = [], idsProcesados: ids, errores } = await analizarChat(chatNombre, mensajesChat, { ...opciones, intereses: config.resumen?.intereses });
-      idsProcesados.push(...ids);
-      erroresAnalisis += errores || 0;
-      if (temas.length || menores.length) resumenesChats.push({ chatNombre, temas, menores, ...opciones });
+      const abiertos = abiertosDe(chatId);
+      const r = await analizarChat(chatNombre, mensajesChat, { ...opciones, intereses: config.resumen?.intereses, ...(abiertos.length ? { abiertos } : {}) });
+      idsProcesados.push(...r.idsProcesados);
+      erroresAnalisis += r.errores || 0;
+      if (r.temas.length || (r.menores || []).length) resumenesChats.push({ chatId, chatNombre, temas: r.temas, menores: r.menores || [], ...opciones });
+      if (sincronizar) nuevosPendientes += (await sincronizarChat({ chatId, chatNombre, temas: r.temas, menores: r.menores, cerrados: r.cerrados, esGrupo: true, modo: opciones.modo }, porRef.get(chatId) || [])).nuevos;
     } catch (err) {
       erroresAnalisis++;
       console.error(`[Análisis] Error analizando "${chatNombre}":`, err.message);
@@ -965,7 +1517,7 @@ async function analizarLote(todos, etiqueta, sinResponder = null) {
   }
 
   // Individuales
-  let resIndiv = { eventos: [], compromisos: [], pedidos: [] };
+  let conversaciones = [];
   const porChatIndiv = new Map();
   for (const m of individuales) {
     if (!porChatIndiv.has(m.chat_id)) porChatIndiv.set(m.chat_id, []);
@@ -975,65 +1527,32 @@ async function analizarLote(todos, etiqueta, sinResponder = null) {
   if (triviales) console.log(`[Análisis] ${triviales} chat(s) con solo saludos, "ok" o emojis: se omiten sin usar Gemini`);
   if (individualesUtiles.length) {
     try {
-      const r = await analizarIndividuales(individualesUtiles, contactos, { detalle: detalleDefecto() });
-      resIndiv = r;
+      const r = await analizarIndividuales(individualesUtiles, contactos, { detalle: detalleDefecto(), ...(sincronizar ? { abiertosDe } : {}) });
       idsProcesados.push(...(r.idsProcesados || []));
       erroresAnalisis += r.errores || 0;
+      conversaciones = r.conversaciones || [];
+      if (sincronizar) {
+        for (const c of conversaciones) {
+          nuevosPendientes += (await sincronizarChat({ chatId: c.chatId, chatNombre: c.chatNombre, temas: c.temas, menores: c.menores, cerrados: c.cerrados }, porRef.get(c.chatId) || [])).nuevos;
+        }
+      }
     } catch (err) {
       erroresAnalisis++;
       console.error(`[Análisis] Error analizando individuales:`, err.message);
     }
   }
 
-  // Titular del día: una frase de Gemini con lo más importante de los pendientes
-  const accionables = extraerAccionables(resumenesChats, resIndiv, contactos);
-  let titular = '';
-  const itemsTitular = [
-    ...accionables.pendientes.map((p) => `${p.texto} (${p.origen}${p.fecha ? `, fecha ${p.fecha.iso}` : ''})`),
-    ...accionables.agenda.map((e) => `${e.texto} (${e.origen}, ${e.fechaRaw || 'sin fecha'})`),
-    ...(sinResponder?.items || []).map((i) => `Sin responder a ${i.nombre}: ${i.texto}`),
-  ];
-  if (itemsTitular.length) {
-    titular = await generarTitular(itemsTitular);
-  }
-
   const coincidencias = buscarIntereses(todos, config.resumen?.intereses);
-  const conversaciones = resIndiv.conversaciones || [];
-  const convs = seccionConversaciones(conversaciones);
-  const meta = {
-    etiqueta,
-    totalMensajes: todos.filter(m => !m.solo_contexto).length,
-    titular,
-    seccionSinResponder: formatearSinResponder(sinResponder || {}),
-    seccionIntereses: formatearIntereses(coincidencias),
-    seccionConversaciones: convs.texto,
-    pendientes: accionables.pendientes.length,
-    urgentes: accionables.pendientes.filter((p) => urgencia(p.fecha).peso <= 1).length,
-    pendientesTop: [...accionables.pendientes]
-      .sort((a, b) => urgencia(a.fecha).peso - urgencia(b.fecha).peso)
-      .slice(0, 3)
-      .map((p) => `${p.emoji} ${urgencia(p.fecha).tag}${recortar(p.texto, 90)} (${p.origen})`),
-    gruposConNovedades: resumenesChats.filter((g) => g.temas.length).length,
-    nSinResponder: (sinResponder?.items || []).length,
-    nIntereses: coincidencias.length,
-  };
-  const texto = formatearDigest(accionables, resumenesChats, meta);
-  // Saludos y charla de cortesía (relevancia 1) de las conversaciones no cuentan:
-  // un digest solo con eso sale como "todo tranquilo".
-  const totalTemas = resumenesChats.reduce((a, r) => a + r.temas.length, 0)
-    + conversaciones.reduce((n, c) => n + (c.temas || []).filter((t) => t.relevancia >= 2).length, 0)
-    + coincidencias.length;
-
-  // Detalle completo (página web): solo si el resumen de WhatsApp dejó cosas afuera.
-  const necesitaDetalle = seccionGrupos(resumenesChats).ocultos > 0 || convs.ocultos > 0 || coincidencias.length > MAX_INTERESES_WA;
-  const detalle = necesitaDetalle ? formatearDetalle(resumenesChats, coincidencias, etiqueta, conversaciones) : null;
-
-  return { texto, idsProcesados, totalTemas, meta, erroresAnalisis, detalle };
+  const hayDetalle = resumenesChats.length || conversaciones.some((c) => (c.temas || []).length || (c.menores || []).length) || coincidencias.length;
+  const detalle = hayDetalle ? formatearDetalle(resumenesChats, coincidencias, etiqueta, conversaciones) : null;
+  if (sincronizar) console.log(`[Análisis] ${nuevosPendientes} pendiente(s) nuevo(s) desde WhatsApp`);
+  return { resumenesChats, conversaciones, coincidencias, idsProcesados, erroresAnalisis, detalle };
 }
 
 /**
  * Resumen a demanda por ventana de tiempo (endpoint /resumen).
- * Lee TODOS los mensajes del período (leídos y no leídos), no marca procesados.
+ * Lee TODOS los mensajes del período (leídos y no leídos), no marca procesados
+ * ni toca la lista de pendientes: muestra la lista tal como está.
  */
 async function resumenPeriodo(horas) {
   const labelHoras = horas === 168 ? '7 días' : `${horas}h`;
@@ -1042,25 +1561,12 @@ async function resumenPeriodo(horas) {
     await conTareaConectada(`resumen ${labelHoras}`, async () => {
       const desde = Math.floor(Date.now() / 1000) - horas * 3600;
       const todos = await obtenerMensajesDesde(desde);
-      if (!todos.length) {
-        console.log(`[Resumen ${labelHoras}] Sin mensajes en el período`);
-        const txt = `📋 *Resumen últimas ${labelHoras}*\n\nNo hay mensajes en este período.`;
-        postNtfy(`Resumen ${labelHoras}`, txt, opcionesNtfy());
-        try { await enviarResumen(txt); } catch (err) { console.error(`[Resumen ${labelHoras}] Error enviando WA:`, err.message); }
-        return;
-      }
-
-      const analisis = await analizarLote(todos, `últimas ${labelHoras}`);
-      const { totalTemas } = analisis;
-      const texto = await adjuntarDetalle(analisis.texto, analisis.detalle, todos.length, totalTemas);
-      try {
-        await enviarResumen(texto);
-        console.log(`[Resumen ${labelHoras}] Enviado — ${totalTemas} temas`);
-      } catch (err) {
-        console.error(`[Resumen ${labelHoras}] Error enviando WA:`, err.message);
-      }
-      const idReporte = await guardarReporte(`periodo_${horas}h`, texto, todos.length, totalTemas);
-      notificarResumen({ texto, meta: analisis.meta, totalTemas, idReporte, etiqueta: labelHoras });
+      const lote = todos.length ? await analizarLote(todos, `últimas ${labelHoras}`) : { resumenesChats: [], coincidencias: [], detalle: null };
+      const brief = await armarBrief({ etiqueta: `últimas ${labelHoras}`, resumenesChats: lote.resumenesChats, coincidencias: lote.coincidencias, pie: `_${todos.length} mensajes del período · «ayuda» para ver lo que puedo hacer_` });
+      const texto = await adjuntarDetalle(brief.texto, lote.detalle, todos.length, 0);
+      if (await entregarResumen(texto)) console.log(`[Resumen ${labelHoras}] Enviado`);
+      const idReporte = await guardarReporte(`periodo_${horas}h`, texto, todos.length, brief.meta.pendientes);
+      notificarResumen({ texto, meta: brief.meta, totalTemas: brief.vacio ? 0 : 1, idReporte, etiqueta: labelHoras });
     });
   } catch (err) {
     console.error(`[Resumen ${labelHoras}] Error general:`, err.message);
@@ -1068,28 +1574,23 @@ async function resumenPeriodo(horas) {
 }
 
 /**
- * Revisión a demanda (endpoint /sin-responder): manda por WhatsApp solo la lista
- * de chats individuales sin responder de los últimos `sin_responder.dias` días.
- * No marca nada ni toca el digest.
+ * Botón "Chats que no respondí": actualiza la lista y la manda por WhatsApp.
  */
 async function enviarSinResponder() {
   const dias = config.sin_responder?.dias ?? 7;
   console.log(`\n[Sin responder] Revisión manual (últimos ${dias} días)`);
   try {
     await conTareaConectada('sin responder', async () => {
-      const r = await revisarSinResponder({ forzar: true });
+      const r = await sincronizarSinResponder({ forzar: true });
+      const abiertos = (await obtenerPendientes()).filter((p) => p.tipo === 'responder');
       const texto = r.error
         ? `⚠️ No pude revisar los chats sin responder (falló la base de datos). Probá de nuevo en un rato.`
-        : r.items.length
-          ? `${formatearSinResponder(r)}\n\n_Últimos ${dias} días · chats individuales_`
+        : abiertos.length
+          ? `💬 *Te escribieron y no respondiste*\n${abiertos.map((p) => asistente.lineaPendiente(p)).join('\n')}\n\n_¿Ya lo resolviste (por ejemplo, con una llamada)? Respondé «listo N»._`
           : `✅ No tenés chats individuales sin responder en los últimos ${dias} días.`;
-      try {
-        await enviarResumen(texto);
-      } catch (err) {
-        console.error(`[Sin responder] Error enviando WA:`, err.message);
-      }
-      postNtfy('Chats sin responder', texto, { prioridad: r.items.length ? 'default' : 'low', tags: ['speech_balloon'], click: urlPublica() });
-      await guardarReporte('sin_responder', texto, 0, r.items.length);
+      await entregarResumen(texto);
+      postNtfy('Chats sin responder', texto, { prioridad: abiertos.length ? 'default' : 'low', tags: ['speech_balloon'], click: `${urlPublica()}/app` });
+      await guardarReporte('sin_responder', texto, 0, abiertos.length);
     });
   } catch (err) {
     console.error(`[Sin responder] Error general:`, err.message);
@@ -1097,85 +1598,73 @@ async function enviarSinResponder() {
 }
 
 /**
- * Digest programado (11:00 y 21:00): barre TODOS los mensajes sin procesar
- * —grupos e individuales juntos—, arma un único mensaje consolidado, lo envía,
- * lo persiste y marca los mensajes como procesados.
+ * Digest programado (default 8:30 y 20:30):
+ *  1. actualiza los chats sin responder y los mails que mandó Google
+ *  2. analiza los mensajes nuevos y pasa lo accionable a la lista de pendientes
+ *  3. detecta cumpleaños en los chats y vence lo que ya pasó
+ *  4. arma un único mensaje con pendientes numerados, agenda, cumpleaños y un
+ *     resumen corto de los grupos (el detalle completo va al panel)
  */
 async function generarDigest(etiqueta) {
-  const hora = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  const hora = new Date().toLocaleTimeString('es-AR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
   console.log(`\n[Digest${etiqueta ? ' ' + etiqueta : ''}] Iniciando — ${hora}`);
   try {
     await conTareaConectada(`digest${etiqueta ? ' ' + etiqueta : ''}`, async () => {
-      // Chats donde te escribieron y no respondiste: se revisan SIEMPRE, aunque no
-      // haya mensajes nuevos, porque justo esos chats quedan en silencio.
-      const sinResp = await revisarSinResponder().catch((err) => {
-        console.error(`[Digest] Error revisando chats sin responder:`, err.message);
-        return { items: [] };
-      });
-      const seccionSinResp = formatearSinResponder(sinResp);
+      const ultimo = await ultimoReporte('digest');
+      const nuevoDesde = ultimo ? Number(ultimo.creado_en) : 0;
+      await sincronizarSinResponder().catch((err) => console.error(`[Digest] Error revisando chats sin responder:`, err.message));
+      const mails = await procesarCorreos().catch((err) => { console.error(`[Digest] Error con Gmail:`, err.message); return { revisados: 0 }; });
 
       const todos = await obtenerMensajesSinProcesar({ contexto: config.resumen?.mensajes_contexto ?? 12 });
-      if (!todos.length) {
-        // Mensaje corto igual: JO sabe que el bot está vivo y no se perdió nada
-        console.log(`[Digest] Sin mensajes nuevos — enviando mensaje corto${seccionSinResp ? ' con chats sin responder' : ' "todo tranquilo"'}`);
-        const txt = seccionSinResp
-          ? `📭 No hubo mensajes nuevos desde el último resumen.\n\n${seccionSinResp}`
-          : `✅ *Todo tranquilo* — no hubo mensajes nuevos desde el último resumen.`;
-        // ntfy SIEMPRE, aunque no haya nada: antes este camino hacía return sin
-        // notificar y ntfy quedaba mudo justo cuando WA fallaba en descifrar.
-        postNtfy(`Resumen ${etiqueta || ''}`.trim() || 'Resumen', txt, opcionesNtfy());
-        try {
-          const ok = await enviarResumen(txt);
-          if (ok) await guardarReporte('digest', txt, 0, sinResp.items.length);
-        } catch (err) {
-          console.error(`[Digest] No se pudo enviar (WA no conectado):`, err.message);
-        }
-        return;
-      }
+      const lote = todos.length
+        ? await analizarLote(todos, etiqueta, { sincronizar: true })
+        : { resumenesChats: [], conversaciones: [], coincidencias: [], idsProcesados: [], erroresAnalisis: 0, detalle: null };
+      await detectarCumplesEnChats().catch((err) => console.error(`[Digest] Error detectando cumpleaños:`, err.message));
+      await vencerPendientes(asistente.hoyISO()).catch(() => 0);
 
-      let { texto, idsProcesados, totalTemas, erroresAnalisis, detalle, meta } = await analizarLote(todos, etiqueta, sinResp);
+      const nuevos = todos.filter((m) => !m.solo_contexto).length;
       const gem = usoGemini();
       const sinCuota = gem.total >= gem.limite;
+      // Si el análisis falló, decirlo: antes un fallo total de Gemini salía
+      // disfrazado de "todo tranquilo" y era imposible enterarse.
+      const aviso = sinCuota
+        ? `⚠️ _Llegué al tope diario gratuito de Gemini (${gem.total} consultas): parte de los mensajes quedan para el próximo resumen._`
+        : lote.erroresAnalisis > 0
+          ? `⚠️ _Falló el análisis de ${lote.erroresAnalisis} chat(s) con Gemini; se reintentan en el próximo resumen._`
+          : '';
+      const pie = `_Revisé ${nuevos} mensajes${mails.revisados ? ` y ${mails.revisados} mails` : ''} · Respondé «listo 3», «posponer 3 viernes» o preguntame algo («ayuda»)._`;
+      const brief = await armarBrief({ etiqueta, resumenesChats: lote.resumenesChats, coincidencias: lote.coincidencias, nuevoDesde, aviso, pie });
 
-      // Hubo mensajes pero nada relevante: mensaje corto en vez del esqueleto del digest.
-      // Si además hubo errores de análisis, decirlo — antes un fallo total de Gemini
-      // salía disfrazado de "todo tranquilo" y era imposible enterarse.
-      if (totalTemas === 0) {
-        texto = sinCuota
-          ? `⚠️ *Ojo* — llegué al tope diario gratuito de Gemini (${gem.total} consultas), así que no pude analizar ${todos.length} mensajes nuevos. Quedan guardados y entran en el próximo resumen.`
-          : erroresAnalisis > 0
-          ? `⚠️ *Ojo* — había ${todos.length} mensajes nuevos pero falló el análisis (${erroresAnalisis} error/es con Gemini). Lo pendiente se reintenta en el próximo resumen.`
-          : seccionSinResp
-            ? `✅ Revisé ${todos.length} mensajes nuevos y no hay novedades para vos.`
-            : `✅ *Todo tranquilo* — revisé ${todos.length} mensajes y no hay nada pendiente para vos. Solo charla.`;
-        if (seccionSinResp) texto += `\n\n${seccionSinResp}`;
+      let texto;
+      if (brief.vacio && !aviso) {
+        texto = `✅ *Todo tranquilo* — revisé ${nuevos} mensajes${mails.revisados ? ` y ${mails.revisados} mails` : ''} y no tenés nada pendiente.`;
       } else {
-        texto = await adjuntarDetalle(texto, detalle, todos.length, totalTemas);
+        texto = await adjuntarDetalle(brief.texto, lote.detalle, nuevos, brief.meta.pendientes);
+        const m = /\/reporte\?id=(\d+)/.exec(texto);
+        if (m) brief.datos.idDetalle = Number(m[1]);
       }
 
-      let enviado = false;
-      try {
-        enviado = await enviarResumen(texto);
-      } catch (err) {
-        console.error(`[Digest] No se pudo enviar (WA no conectado):`, err.message);
-      }
-      const idReporte = await guardarReporte('digest', texto, todos.length, totalTemas);
-      notificarResumen({ texto, meta, totalTemas, idReporte, etiqueta });
+      const enviado = await entregarResumen(texto);
+      const idReporte = await guardarReporte('digest', texto, nuevos, brief.meta.pendientes);
+      await guardarAjuste('ultimo_brief', { ts: Math.floor(Date.now() / 1000), idReporte, ...brief.datos });
+      notificarResumen({ texto, meta: brief.meta, totalTemas: brief.vacio ? 0 : 1, idReporte, etiqueta });
       if (!enviado) alertar('envio', 'No pude mandarte el resumen por WhatsApp', 'El resumen de arriba no llegó por WhatsApp. Revisá el panel: puede que haya que vincular de nuevo.', 3);
 
-      // Solo marcamos procesados si el envío salió bien; si falló, los mensajes
-      // quedan pendientes y el contenido se reintenta en el próximo digest (no se pierde).
-      if (enviado) {
-        await marcarProcesados(idsProcesados);
+      // Solo se marcan procesados si el envío salió bien; si falló, se vuelven a
+      // analizar en el próximo digest (los pendientes no se duplican: tienen clave).
+      if (todos.length && !enviado) {
+        console.warn(`[Digest] Envío fallido — no se marcan procesados, se reintenta en el próximo digest`);
+      } else if (todos.length) {
+        await marcarProcesados(lote.idsProcesados);
         // Mensajes cuyo análisis falló: se reintentan en el próximo digest, pero
         // tras varios intentos se abandonan para no gastar Gemini para siempre.
         // Si el problema fue la cuota, no es culpa de los mensajes: no cuenta.
-        const hechos = new Set(idsProcesados);
+        const hechos = new Set(lote.idsProcesados);
         const fallidos = todos.filter((m) => !m.solo_contexto && !hechos.has(m.id)).map((m) => m.id);
         const abandonados = fallidos.length && !sinCuota ? await registrarFallos(fallidos, config.resumen?.max_intentos ?? 3) : 0;
-        console.log(`[Digest] Enviado — ${totalTemas} temas, ${idsProcesados.length} mensajes procesados${fallidos.length ? `, ${fallidos.length - abandonados} pendientes para el próximo digest` : ''}${abandonados ? `, ${abandonados} abandonados tras varios intentos fallidos` : ''}`);
+        console.log(`[Digest] Enviado — ${brief.meta.pendientes} pendientes abiertos, ${lote.idsProcesados.length} mensajes procesados${fallidos.length ? `, ${fallidos.length - abandonados} para reintentar` : ''}${abandonados ? `, ${abandonados} abandonados tras varios intentos fallidos` : ''}`);
       } else {
-        console.warn(`[Digest] Envío fallido — no se marcan procesados, se reintenta en el próximo digest`);
+        console.log(`[Digest] ${enviado ? 'Enviado' : 'NO enviado'} — sin mensajes nuevos, ${brief.meta.pendientes} pendientes abiertos`);
       }
     });
   } catch (err) {
@@ -1233,6 +1722,8 @@ async function main() {
         programarDesconexion(config.conexion?.minutos_gracia_arranque ?? 3);
       },
       onStandby: () => { estadoWA = 'standby'; },
+      // Lo que JO escribe en su chat consigo mismo: comandos para el asistente.
+      onComando: (texto) => manejarComando(texto),
       onDesconectado: (code) => {
         if (code === 401 || code === 403) { estadoWA = 'qr'; qrActual = null; return; }
         if (estadoWA === 'conectado') estadoWA = 'autenticando';
@@ -1246,11 +1737,13 @@ async function main() {
 
   // Digest a horas fijas (default 11:00 y 21:00). Cada disparo barre TODOS los
   // mensajes sin procesar (grupos + individuales) en un único mensaje consolidado.
-  const horasDigest = config.resumen?.horas_digest || ['0 11 * * *', '0 21 * * *'];
+  const horasDigest = config.resumen?.horas_digest || ['30 8 * * *', '30 20 * * *'];
   horasDigest.forEach((expr) => {
     cron.schedule(expr, () => generarDigest(), { timezone: 'America/Argentina/Buenos_Aires' });
   });
   console.log(`[Bot] Digest programado (America/Argentina/Buenos_Aires): ${horasDigest.join(' , ')}`);
+  // Recordatorios con hora: se revisan cada 5 minutos.
+  cron.schedule('*/5 * * * *', () => { avisarRecordatorios().catch((err) => console.error('[Recordatorio]', err.message)); }, { timezone: 'America/Argentina/Buenos_Aires' });
 }
 
 main();

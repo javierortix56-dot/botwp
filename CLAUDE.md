@@ -1,10 +1,19 @@
 # Instrucciones para Claude Code
 
-## Actualización de lógica de resúmenes
-La especificación vigente está en RESUMENES.md y reemplaza las referencias antiguas a resumir TODOS los temas. analisis.js mantiene el estado de cada conversación por separado; incluye mensajes de JO, evidencia y relevancia. Priorizar pendientes personales abiertos, novedades útiles y acuerdos individuales. Cada digest agrega además los chats individuales donde te escribieron y no respondiste (ver RESUMENES.md → «Chats sin responder»). Pruebas: node --test --test-isolation=none test/analisis.test.js test/sin-responder.test.js.
+## Asistente personal (vigente desde dic 2026)
+El bot dejó de ser un resumidor de WhatsApp: es un asistente que junta lo que JO tiene que resolver desde WhatsApp, Gmail y Google Calendar, lo recuerda hasta que lo cierra y le deja manejarlo escribiendo en su propio chat. Especificación en RESUMENES.md («Asistente»). Piezas:
+- **Pendientes persistentes** (tabla `pendientes`): acciones y pagos de JO, chats sin responder, mails con acción o vencimiento, eventos con fecha y recordatorios propios. Cada uno tiene número y clave estable; no se duplican entre digests y uno cerrado no se reabre. Gemini recibe los pendientes abiertos del chat y los referencia con `pid` para actualizarlos o cerrarlos.
+- **Comandos en el chat propio** (`whatsapp.js` → `onComando`, lógica en `asistente.js`): «listo 3», «posponer 3 viernes», «recordame…», «cumple sí 12», preguntas libres. Lo rápido se resuelve sin IA; lo demás con `interpretarComando`. El bot responde SOLO en el chat de JO consigo mismo, nunca a terceros.
+- **Gmail + Calendar + cumpleaños de Contactos** vía Apps Script en la cuenta de JO (`apps-script/BotWP.gs`, instrucciones con la clave ya puesta en `/google`) → `POST /ingesta` con header `X-Clave`. El bot nunca tiene credenciales de Google.
+- **Cumpleaños** (tabla `cumples`): `interesa` 1/0/NULL; JO marca desde WhatsApp o `/cumples`. Se detectan también en los chats («feliz cumple X») y se sugieren (⭐) los de gente con la que habla.
+- **App** (`app.js`, ruta `/app`, API `/api/*`): interfaz principal, instalable en el iPhone (Safari → «Agregar a inicio»; el manifiesto lleva la clave en `start_url` porque la app instalada no comparte cookies con Safari). Pantallas Hoy, Pendientes, Cumples, Preguntar y Más; sin dependencias ni build.
+- **Notificaciones** (`config.json` → `notificaciones.canal`): `"ntfy"` (default: el resumen sale como push corto con botón a la app y WhatsApp queda solo para comandos), `"whatsapp"` o `"ambos"`. Sin `NTFY_TOPIC` cae siempre a WhatsApp.
+- **iPhone**: un Atajo de iOS (pasos en `/iphone`) manda el calendario Cumpleaños y la agenda de 14 días a `/ingesta` con `fuente: "iphone"`, como texto por líneas. No pisa lo de Google y no duplica cumpleaños iguales.
+- **Brief**: pendientes numerados + agenda 7 días + cumpleaños + un resumen corto por grupo (máx. `asistente.temas_por_grupo`, catálogos como conteo por rubro). El detalle completo va al panel.
+Pruebas: `npm test`.
 
 ## Qué es este proyecto
-Bot de WhatsApp que monitorea mensajes, analiza con Gemini si son importantes, y manda **dos resúmenes (digests) por día — 11:00 y 21:00** al chat privado de JO. Cada digest es un único mensaje consolidado en tono de asistente personal: saludo según la hora + titular del día (frase generada por Gemini), bloque "📌 Para resolver" (acciones y pagos ordenados por urgencia — YA VENCIÓ / HOY / MAÑANA primero, usando la `fecha_limite` que extrae Gemini), bloque "📅 Se viene" (eventos en orden cronológico con fecha legible) y "💬 De qué se habló" (resumen de TODOS los temas de cada grupo, un renglón por tema aunque no involucre a JO — cumpleaños, oportunidades de venta, novedades, decisiones del grupo, etc.; consolidado por tema, máx. `resumen.max_temas_grupo` ítems por grupo, default 8). Si no hay nada relevante manda igual un mensaje corto "✅ Todo tranquilo", así JO sabe que el bot está vivo. Los horarios se configuran en `config.json` → `resumen.horas_digest`. Las **imágenes** de los chats monitoreados se describen con Gemini (multimodal) al capturarlas y esa descripción se guarda como texto del mensaje (`config.json` → `vision.describir_imagenes`, default activado) — clave para grupos tipo "roperito" donde la foto ES el contenido. **Links** e imágenes/videos/documentos sin caption también se capturan (antes se descartaban por no tener texto).
+Asistente personal sobre WhatsApp: monitorea mensajes (y Gmail/Calendar vía Apps Script), analiza con Gemini, guarda lo accionable como pendientes persistentes y manda **dos resúmenes por día — 8:30 y 20:30** (`config.json` → `resumen.horas_digest`) al chat privado de JO, donde además responde a sus comandos. Cada resumen es un único mensaje: saludo + titular (Gemini), «📌 Para resolver» (pendientes numerados por urgencia: VENCIÓ / HOY / MAÑANA primero), «📅 Próximos 7 días» (eventos de WhatsApp, Gmail y Calendar), «🎂 Cumpleaños» (los que le importan y los nuevos para marcar), «📢 Tus grupos» (resumen corto; el detalle de todos los temas queda en el panel) e intereses. Si no hay nada manda «✅ Todo tranquilo», así JO sabe que el bot está vivo. Las **imágenes** de los chats monitoreados se describen con Gemini (multimodal) al capturarlas (`vision.describir_imagenes`). **Links** e imágenes/videos/documentos sin caption también se capturan.
 
 ## Stack — no cambiar sin preguntar
 - Node.js (CommonJS, no ESModules)
@@ -29,6 +38,9 @@ filtros.js     → lógica de VIPs y palabras clave, opciones por grupo e intere
 formato.js     → formato puro de la sección de grupos, intereses y detalle (con tests)
 panel.js       → páginas HTML del panel web (funciones puras, un solo estilo, mobile-first)
 analisis.js    → motor de análisis por conversación (estado consolidado por chat)
+app.js         → la app (HTML + JS del cliente en un solo archivo) y su manifiesto; app-icono.png es el ícono
+asistente.js   → lógica pura del asistente: comandos, fechas en castellano, cumpleaños, secciones del brief (con tests)
+apps-script/   → BotWP.gs: script para la cuenta de Google de JO (Gmail, Calendar, Contactos → /ingesta)
 config.json    → configuración editable por el usuario
 .env           → API keys (nunca tocar ni subir a GitHub)
 ```
@@ -49,6 +61,9 @@ config.json    → configuración editable por el usuario
 11. **Economía de Gemini (plan gratis)**: todas las llamadas pasan por `callGemini` (cola con `gemini.min_ms_entre_llamadas`, tope `gemini.max_llamadas_dia`, reintento de 429 por minuto, corte en cuota diaria). No llamar al modelo por fuera de esa función. Contexto acotado (`resumen.mensajes_contexto`), chats con solo saludos/ok/emojis no se analizan (`esTrivial`), mensajes que fallan `resumen.max_intentos` veces se abandonan, imágenes con caché por hash y tope `vision.max_por_dia`.
 12. **Config del panel en Turso** (tabla `ajustes`, clave `config_usuario`): lo que se edita en /configurar se vuelve a aplicar al arrancar; config.json en Render se pierde en cada deploy.
 13. Nunca loguear objetos de sesión de Signal/Baileys: tienen claves privadas (whatsapp.js las filtra).
+14. **Comandos**: solo se aceptan mensajes `fromMe`, en vivo (`notify`, últimos 10 min), en el chat de JO consigo mismo (número o LID). El eco de lo que manda el bot se filtra con `textosEnviando`. Ese chat nunca se guarda en `mensajes`. `asistente.comandos: false` los apaga.
+15. **/ingesta** es la única ruta privada que no usa la cookie: exige el header `X-Clave` igual a la clave del panel. La clave solo se muestra en `/google` (página privada), nunca en logs.
+16. **/api/*** responde 401 en JSON sin la cookie; `/icono.png` es la única ruta pública nueva (no muestra datos).
 
 ## Variables de entorno disponibles
 - GEMINI_API_KEY
@@ -66,7 +81,7 @@ config.json    → configuración editable por el usuario
 4. Si funciona, hacer commit — Render despliega automáticamente
 
 ## Lo que NO hace este bot
-- No responde mensajes automáticamente
+- No responde mensajes de otras personas: solo contesta los comandos que JO escribe en su propio chat
 - No monitorea todos los chats, solo los de config.json
 - No usa WhatsApp Business API (usa Baileys)
 - No compara precios ni busca productos en supermercados

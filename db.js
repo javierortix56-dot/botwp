@@ -89,6 +89,56 @@ async function conectar() {
       updated_at INTEGER DEFAULT (unixepoch())
     );
 
+    CREATE TABLE IF NOT EXISTS pendientes (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      clave          TEXT UNIQUE,
+      tipo           TEXT,
+      titulo         TEXT NOT NULL,
+      origen         TEXT,
+      fuente         TEXT,
+      ref            TEXT,
+      fecha_limite   TEXT,
+      estado         TEXT DEFAULT 'abierto',
+      creado_en      INTEGER DEFAULT (unixepoch()),
+      actualizado_en INTEGER DEFAULT (unixepoch()),
+      cerrado_en     INTEGER,
+      avisado_en     INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS cumples (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      clave       TEXT UNIQUE,
+      nombre      TEXT NOT NULL,
+      dia         INTEGER NOT NULL,
+      mes         INTEGER NOT NULL,
+      anio        INTEGER,
+      fuente      TEXT,
+      nota        TEXT,
+      interesa    INTEGER,
+      sugerido    INTEGER DEFAULT 0,
+      creado_en   INTEGER DEFAULT (unixepoch())
+    );
+
+    CREATE TABLE IF NOT EXISTS correos (
+      gmail_id   TEXT PRIMARY KEY,
+      de         TEXT,
+      asunto     TEXT,
+      fecha      INTEGER,
+      texto      TEXT,
+      procesado  INTEGER DEFAULT 0,
+      intentos   INTEGER DEFAULT 0,
+      creado_en  INTEGER DEFAULT (unixepoch())
+    );
+
+    CREATE TABLE IF NOT EXISTS agenda_google (
+      id         TEXT PRIMARY KEY,
+      titulo     TEXT,
+      inicio     TEXT,
+      todo_el_dia INTEGER DEFAULT 0,
+      lugar      TEXT,
+      fuente     TEXT DEFAULT 'google'
+    );
+
     CREATE TABLE IF NOT EXISTS reportes (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
       tipo        TEXT,
@@ -582,7 +632,454 @@ async function limpiarAuth() {
   }
 }
 
+// ── Pendientes persistentes ─────────────────────────────────────────────────
+// Lista única de cosas para resolver (de WhatsApp, Gmail, chats sin responder y
+// recordatorios propios). Cada ítem tiene una clave estable para no duplicarse
+// entre digests; un ítem cerrado no se reabre aunque el análisis lo vuelva a ver.
+
+/**
+ * Crea o actualiza un pendiente por su clave. Si ya existe y está abierto,
+ * actualiza título, origen y fecha (la fecha solo si viene una). Si está
+ * cerrado no lo toca. Devuelve { id, nuevo } o null si falla.
+ */
+async function guardarPendiente({ clave, tipo, titulo, origen = null, fuente = null, ref = null, fecha_limite = null }) {
+  if (!clave || !titulo) return null;
+  try {
+    const previo = await dbExecute({ sql: `SELECT id, estado FROM pendientes WHERE clave = ?`, args: [clave] }, 'pendiente-previo');
+    const fila = previo.rows[0];
+    if (fila) {
+      if (fila.estado === 'abierto') {
+        await dbExecute({
+          sql: `UPDATE pendientes SET titulo = ?, origen = COALESCE(?, origen), fecha_limite = COALESCE(?, fecha_limite), tipo = COALESCE(?, tipo), actualizado_en = unixepoch() WHERE id = ?`,
+          args: [titulo, origen, fecha_limite, tipo, fila.id],
+        }, 'pendiente-actualizar');
+      }
+      return { id: Number(fila.id), nuevo: false };
+    }
+    const r = await dbExecute({
+      sql: `INSERT INTO pendientes (clave, tipo, titulo, origen, fuente, ref, fecha_limite) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      args: [clave, tipo ?? null, titulo, origen, fuente, ref, fecha_limite],
+    }, 'pendiente-insertar');
+    return { id: Number(r.lastInsertRowid), nuevo: true };
+  } catch (err) {
+    console.error(`[DB] Error guardando pendiente:`, err.message);
+    return null;
+  }
+}
+
+/** Pendientes abiertos, o los de un estado dado. [] si falla. */
+async function obtenerPendientes({ estado = 'abierto', limite = 200 } = {}) {
+  try {
+    const r = await dbExecute({
+      sql: estado === 'todos'
+        ? `SELECT * FROM pendientes ORDER BY COALESCE(cerrado_en, actualizado_en) DESC LIMIT ?`
+        : `SELECT * FROM pendientes WHERE estado = ? ORDER BY id ASC LIMIT ?`,
+      args: estado === 'todos' ? [limite] : [estado, limite],
+    }, 'pendientes');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error leyendo pendientes:`, err.message);
+    return [];
+  }
+}
+
+/** Pendientes cerrados recientemente (para el panel). */
+async function obtenerPendientesCerrados(dias = 14, limite = 50) {
+  try {
+    const r = await dbExecute({
+      sql: `SELECT * FROM pendientes WHERE estado NOT IN ('abierto', 'ignorado') AND cerrado_en >= unixepoch() - ? ORDER BY cerrado_en DESC LIMIT ?`,
+      args: [dias * 86400, limite],
+    }, 'pendientes-cerrados');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error leyendo pendientes cerrados:`, err.message);
+    return [];
+  }
+}
+
+/** Pendientes (en cualquier estado) con alguna de estas claves. */
+async function obtenerPendientesPorClaves(claves) {
+  const lista = (claves || []).filter(Boolean);
+  if (!lista.length) return [];
+  try {
+    const r = await dbExecute({ sql: `SELECT * FROM pendientes WHERE clave IN (${lista.map(() => '?').join(', ')})`, args: lista }, 'pendientes-claves');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error buscando pendientes por clave:`, err.message);
+    return [];
+  }
+}
+
+/**
+ * Recordatorios abiertos con hora ("YYYY-MM-DD HH:MM") que ya llegaron y no se
+ * avisaron. `ahora` en el mismo formato, hora de Argentina. Los de más de un
+ * día de atraso no se avisan (el resumen ya los muestra como vencidos).
+ */
+async function obtenerRecordatoriosParaAvisar(ahora) {
+  try {
+    const r = await dbExecute({
+      sql: `SELECT * FROM pendientes WHERE estado = 'abierto' AND avisado_en IS NULL AND length(fecha_limite) = 16
+            AND fecha_limite <= ? AND fecha_limite >= ? ORDER BY fecha_limite`,
+      args: [ahora, `${new Date(Date.parse(`${ahora.slice(0, 10)}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)}${ahora.slice(10)}`],
+    }, 'recordatorios');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error leyendo recordatorios:`, err.message);
+    return [];
+  }
+}
+
+async function marcarRecordatorioAvisado(id) {
+  try {
+    await dbExecute({ sql: `UPDATE pendientes SET avisado_en = unixepoch() WHERE id = ?`, args: [Number(id)] }, 'recordatorio-avisado');
+  } catch (err) {
+    console.error(`[DB] Error marcando recordatorio:`, err.message);
+  }
+}
+
+/**
+ * Cierra pendientes abiertos por id. estado: hecho | descartado | vencido.
+ * Devuelve las filas cerradas (para confirmar qué se cerró).
+ */
+async function cerrarPendientes(ids, estado = 'hecho') {
+  const lista = (ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  if (!lista.length) return [];
+  try {
+    const ph = lista.map(() => '?').join(', ');
+    const filas = await dbExecute({ sql: `SELECT * FROM pendientes WHERE id IN (${ph}) AND estado = 'abierto'`, args: lista }, 'cerrar-leer');
+    if (!filas.rows.length) return [];
+    await dbExecute({
+      sql: `UPDATE pendientes SET estado = ?, cerrado_en = unixepoch(), actualizado_en = unixepoch() WHERE id IN (${ph}) AND estado = 'abierto'`,
+      args: [estado, ...lista],
+    }, 'cerrar');
+    return filas.rows;
+  } catch (err) {
+    console.error(`[DB] Error cerrando pendientes:`, err.message);
+    return [];
+  }
+}
+
+/** Cierra pendientes abiertos por clave (el análisis vio que se resolvieron). */
+async function cerrarPendientesPorClave(claves, estado = 'hecho') {
+  const lista = (claves || []).filter(Boolean);
+  if (!lista.length) return 0;
+  try {
+    const ph = lista.map(() => '?').join(', ');
+    const r = await dbExecute({
+      sql: `UPDATE pendientes SET estado = ?, cerrado_en = unixepoch(), actualizado_en = unixepoch() WHERE clave IN (${ph}) AND estado = 'abierto'`,
+      args: [estado, ...lista],
+    }, 'cerrar-clave');
+    return r.rowsAffected || 0;
+  } catch (err) {
+    console.error(`[DB] Error cerrando pendientes por clave:`, err.message);
+    return 0;
+  }
+}
+
+/** Cambia la fecha de un pendiente abierto. Devuelve la fila o null. */
+async function posponerPendiente(id, fecha) {
+  try {
+    const r = await dbExecute({
+      sql: `UPDATE pendientes SET fecha_limite = ?, avisado_en = NULL, actualizado_en = unixepoch() WHERE id = ? AND estado = 'abierto'`,
+      args: [fecha, Number(id)],
+    }, 'posponer');
+    if (!r.rowsAffected) return null;
+    const f = await dbExecute({ sql: `SELECT * FROM pendientes WHERE id = ?`, args: [Number(id)] }, 'posponer-leer');
+    return f.rows[0] || null;
+  } catch (err) {
+    console.error(`[DB] Error posponiendo pendiente:`, err.message);
+    return null;
+  }
+}
+
+/** Reabre un pendiente cerrado (deshacer desde el panel). */
+async function reabrirPendiente(id) {
+  try {
+    const r = await dbExecute({
+      sql: `UPDATE pendientes SET estado = 'abierto', cerrado_en = NULL, actualizado_en = unixepoch() WHERE id = ? AND estado != 'abierto'`,
+      args: [Number(id)],
+    }, 'reabrir');
+    return (r.rowsAffected || 0) > 0;
+  } catch (err) {
+    console.error(`[DB] Error reabriendo pendiente:`, err.message);
+    return false;
+  }
+}
+
+/**
+ * Chats sin responder: cierra los abiertos de esa fuente que ya no figuran en
+ * la lista actual (JO contestó o el chat dejó de esperar respuesta).
+ */
+async function cerrarSinResponderSalvo(clavesVigentes) {
+  try {
+    const vig = (clavesVigentes || []).filter(Boolean);
+    const r = await dbExecute({
+      sql: `UPDATE pendientes SET estado = 'hecho', cerrado_en = unixepoch(), actualizado_en = unixepoch()
+            WHERE fuente = 'sin_responder' AND estado = 'abierto'${vig.length ? ` AND clave NOT IN (${vig.map(() => '?').join(', ')})` : ''}`,
+      args: vig,
+    }, 'sin-responder-cerrar');
+    return r.rowsAffected || 0;
+  } catch (err) {
+    console.error(`[DB] Error cerrando chats ya respondidos:`, err.message);
+    return 0;
+  }
+}
+
+/**
+ * Limpieza: eventos cuya fecha ya pasó → 'pasado'; pendientes sin fecha que
+ * nadie tocó en `diasSinFecha` días → 'vencido'. Devuelve cuántos cerró.
+ */
+async function vencerPendientes(hoy, diasSinFecha = 21) {
+  try {
+    const a = await dbExecute({
+      sql: `UPDATE pendientes SET estado = 'pasado', cerrado_en = unixepoch() WHERE estado = 'abierto' AND tipo = 'evento' AND fecha_limite IS NOT NULL AND substr(fecha_limite, 1, 10) < ?`,
+      args: [hoy],
+    }, 'vencer-eventos');
+    const b = await dbExecute({
+      sql: `UPDATE pendientes SET estado = 'vencido', cerrado_en = unixepoch() WHERE estado = 'abierto' AND fecha_limite IS NULL AND actualizado_en < unixepoch() - ?`,
+      args: [diasSinFecha * 86400],
+    }, 'vencer-viejos');
+    return (a.rowsAffected || 0) + (b.rowsAffected || 0);
+  } catch (err) {
+    console.error(`[DB] Error venciendo pendientes:`, err.message);
+    return 0;
+  }
+}
+
+// ── Cumpleaños ──────────────────────────────────────────────────────────────
+// interesa: 1 = te importa, 0 = no (no se muestra nunca), NULL = sin marcar.
+
+/**
+ * Crea o actualiza un cumpleaños por clave. Nunca pisa `interesa` (lo que JO ya
+ * marcó). Devuelve { id, nuevo } o null.
+ */
+async function guardarCumple({ clave, nombre, dia, mes, anio = null, fuente = null, nota = null, interesa = null }) {
+  if (!clave || !nombre || !dia || !mes) return null;
+  try {
+    const previo = await dbExecute({ sql: `SELECT id FROM cumples WHERE clave = ?`, args: [clave] }, 'cumple-previo');
+    if (previo.rows[0]) {
+      await dbExecute({
+        sql: `UPDATE cumples SET nombre = ?, dia = ?, mes = ?, anio = COALESCE(?, anio) WHERE id = ?`,
+        args: [nombre, dia, mes, anio, previo.rows[0].id],
+      }, 'cumple-actualizar');
+      return { id: Number(previo.rows[0].id), nuevo: false };
+    }
+    const r = await dbExecute({
+      sql: `INSERT INTO cumples (clave, nombre, dia, mes, anio, fuente, nota, interesa) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [clave, nombre, dia, mes, anio, fuente, nota, interesa],
+    }, 'cumple-insertar');
+    return { id: Number(r.lastInsertRowid), nuevo: true };
+  } catch (err) {
+    console.error(`[DB] Error guardando cumpleaños:`, err.message);
+    return null;
+  }
+}
+
+async function obtenerCumples() {
+  try {
+    const r = await dbExecute(`SELECT * FROM cumples ORDER BY mes, dia, nombre`, 'cumples');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error leyendo cumpleaños:`, err.message);
+    return [];
+  }
+}
+
+/** Marca cumpleaños como de interés (1), no (0) o sin marcar (null). Devuelve las filas tocadas. */
+async function marcarCumples(ids, interesa) {
+  const lista = (ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  if (!lista.length) return [];
+  try {
+    const ph = lista.map(() => '?').join(', ');
+    await dbExecute({ sql: `UPDATE cumples SET interesa = ? WHERE id IN (${ph})`, args: [interesa, ...lista] }, 'marcar-cumples');
+    const r = await dbExecute({ sql: `SELECT * FROM cumples WHERE id IN (${ph})`, args: lista }, 'marcar-cumples-leer');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error marcando cumpleaños:`, err.message);
+    return [];
+  }
+}
+
+/** Marca como "sugerido" (aparece en tus chats de WhatsApp) los ids dados. */
+async function sugerirCumples(ids) {
+  const lista = (ids || []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  if (!lista.length) return 0;
+  try {
+    const r = await dbExecute({ sql: `UPDATE cumples SET sugerido = 1 WHERE sugerido = 0 AND id IN (${lista.map(() => '?').join(', ')})`, args: lista }, 'sugerir-cumples');
+    return r.rowsAffected || 0;
+  } catch (err) {
+    console.error(`[DB] Error sugiriendo cumpleaños:`, err.message);
+    return 0;
+  }
+}
+
+async function borrarCumple(id) {
+  try {
+    await dbExecute({ sql: `DELETE FROM cumples WHERE id = ?`, args: [Number(id)] }, 'borrar-cumple');
+    return true;
+  } catch (err) {
+    console.error(`[DB] Error borrando cumpleaños:`, err.message);
+    return false;
+  }
+}
+
+/**
+ * Mensajes que hablan de cumpleaños, desde `desdeId` (exclusivo), para detectar
+ * cumpleaños que JO no tiene agendados. Filtro barato por palabra clave en SQL.
+ */
+async function obtenerMensajesCumple(desdeId = 0, limite = 80) {
+  try {
+    const r = await dbExecute({
+      sql: `SELECT id, chat_id, chat_nombre, remitente, es_propio, cuerpo, timestamp FROM mensajes
+            WHERE id > ? AND (lower(cuerpo) LIKE '%cumple%' OR lower(cuerpo) LIKE '%cumplea%' OR lower(cuerpo) LIKE '%birthday%' OR lower(cuerpo) LIKE '%felices % años%')
+            ORDER BY id ASC LIMIT ?`,
+      args: [Number(desdeId) || 0, limite],
+    }, 'mensajes-cumple');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error buscando mensajes de cumpleaños:`, err.message);
+    return [];
+  }
+}
+
+/** jid → última vez que JO escribió en ese chat individual (para sugerir cumples). */
+async function obtenerChatsConRespuestaPropia(dias = 365) {
+  try {
+    const r = await dbExecute({
+      sql: `SELECT chat_id, MAX(timestamp) AS ts FROM mensajes WHERE es_propio = 1 AND chat_id NOT LIKE '%@g.us' AND timestamp >= unixepoch() - ? GROUP BY chat_id`,
+      args: [dias * 86400],
+    }, 'chats-propios');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error leyendo chats propios:`, err.message);
+    return [];
+  }
+}
+
+// ── Gmail y Google Calendar (llegan por /ingesta desde Apps Script) ─────────
+
+/** Guarda correos nuevos (ignora los ya vistos). Devuelve cuántos eran nuevos. */
+async function guardarCorreos(correos) {
+  let nuevos = 0;
+  for (const c of correos || []) {
+    if (!c?.id) continue;
+    try {
+      const r = await dbExecute({
+        sql: `INSERT OR IGNORE INTO correos (gmail_id, de, asunto, fecha, texto) VALUES (?, ?, ?, ?, ?)`,
+        args: [String(c.id), String(c.de || '').slice(0, 200), String(c.asunto || '').slice(0, 300), Number(c.fecha) || Math.floor(Date.now() / 1000), String(c.texto || '').slice(0, 2500)],
+      }, 'guardar-correo');
+      nuevos += r.rowsAffected || 0;
+    } catch (err) {
+      console.error(`[DB] Error guardando correo:`, err.message);
+    }
+  }
+  return nuevos;
+}
+
+async function obtenerCorreosSinProcesar(limite = 40) {
+  try {
+    const r = await dbExecute({ sql: `SELECT * FROM correos WHERE procesado = 0 ORDER BY fecha ASC LIMIT ?`, args: [limite] }, 'correos');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error leyendo correos:`, err.message);
+    return [];
+  }
+}
+
+/** Marca correos procesados; los fallidos suman un intento y tras `maximo` se abandonan. */
+async function marcarCorreos(ids, { fallo = false, maximo = 3 } = {}) {
+  const lista = (ids || []).map(String).filter(Boolean);
+  if (!lista.length) return;
+  const ph = lista.map(() => '?').join(', ');
+  try {
+    if (fallo) {
+      await dbExecute({ sql: `UPDATE correos SET intentos = intentos + 1, procesado = CASE WHEN intentos + 1 >= ? THEN 1 ELSE 0 END WHERE gmail_id IN (${ph})`, args: [maximo, ...lista] }, 'correos-fallo');
+    } else {
+      await dbExecute({ sql: `UPDATE correos SET procesado = 1 WHERE gmail_id IN (${ph})`, args: lista }, 'correos-ok');
+    }
+  } catch (err) {
+    console.error(`[DB] Error marcando correos:`, err.message);
+  }
+}
+
+/**
+ * Reemplaza la agenda de una fuente ('google' = Apps Script, 'iphone' = Atajo)
+ * con la lista recibida (próximos días). Las otras fuentes no se tocan.
+ */
+async function reemplazarAgendaGoogle(eventos, fuente = 'google') {
+  try {
+    await dbExecute({ sql: `DELETE FROM agenda_google WHERE COALESCE(fuente, 'google') = ?`, args: [fuente] }, 'agenda-borrar');
+    for (const e of eventos || []) {
+      if (!e?.id || !e.inicio) continue;
+      await dbExecute({
+        sql: `INSERT OR REPLACE INTO agenda_google (id, titulo, inicio, todo_el_dia, lugar, fuente) VALUES (?, ?, ?, ?, ?, ?)`,
+        args: [String(e.id), String(e.titulo || '(sin título)').slice(0, 200), String(e.inicio).slice(0, 16), e.todo_el_dia ? 1 : 0, e.lugar ? String(e.lugar).slice(0, 150) : null, fuente],
+      }, 'agenda-insertar');
+    }
+    return true;
+  } catch (err) {
+    console.error(`[DB] Error guardando agenda de Google:`, err.message);
+    return false;
+  }
+}
+
+async function obtenerAgendaGoogle() {
+  try {
+    const r = await dbExecute(`SELECT * FROM agenda_google ORDER BY inicio ASC`, 'agenda');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error leyendo agenda de Google:`, err.message);
+    return [];
+  }
+}
+
+/**
+ * Mensajes de los últimos `dias` días que contienen alguna de las palabras
+ * (sin distinguir mayúsculas), para responder preguntas de JO sobre sus chats.
+ */
+async function buscarMensajes(palabras, { dias = 30, limite = 80 } = {}) {
+  const lista = (palabras || []).map((p) => String(p).trim().toLowerCase()).filter((p) => p.length >= 3).slice(0, 6);
+  if (!lista.length) return [];
+  try {
+    const r = await dbExecute({
+      sql: `SELECT id, chat_nombre, remitente, es_propio, cuerpo, timestamp FROM mensajes
+            WHERE timestamp >= unixepoch() - ? AND (${lista.map(() => 'lower(cuerpo) LIKE ?').join(' OR ')})
+            ORDER BY timestamp DESC LIMIT ?`,
+      args: [dias * 86400, ...lista.map((p) => `%${p}%`), limite],
+    }, 'buscar-mensajes');
+    return r.rows.reverse();
+  } catch (err) {
+    console.error(`[DB] Error buscando mensajes:`, err.message);
+    return [];
+  }
+}
+
 module.exports = {
+  guardarPendiente,
+  obtenerPendientes,
+  obtenerPendientesCerrados,
+  obtenerPendientesPorClaves,
+  obtenerRecordatoriosParaAvisar,
+  marcarRecordatorioAvisado,
+  cerrarPendientes,
+  cerrarPendientesPorClave,
+  posponerPendiente,
+  reabrirPendiente,
+  cerrarSinResponderSalvo,
+  vencerPendientes,
+  guardarCumple,
+  obtenerCumples,
+  marcarCumples,
+  sugerirCumples,
+  borrarCumple,
+  obtenerMensajesCumple,
+  obtenerChatsConRespuestaPropia,
+  guardarCorreos,
+  obtenerCorreosSinProcesar,
+  marcarCorreos,
+  reemplazarAgendaGoogle,
+  obtenerAgendaGoogle,
+  buscarMensajes,
   conectar,
   guardarMensaje,
   obtenerMensajesSinProcesar,

@@ -286,6 +286,11 @@ function avisoNtfy(meta = {}, { hora = '', etiqueta = '' } = {}) {
 
   const lineas = [];
   if (meta.titular) lineas.push(meta.titular);
+  const hoy = meta.hoyLineas || [];
+  if (hoy.length) {
+    if (lineas.length) lineas.push('');
+    lineas.push(...hoy);
+  }
   const top = meta.pendientesTop || [];
   if (top.length) {
     if (lineas.length) lineas.push('');

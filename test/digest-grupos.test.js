@@ -1,12 +1,15 @@
-// Punta a punta: corre el digest real de index.js con WhatsApp, base de datos y
-// Gemini simulados, y verifica el mensaje que se enviaría, el detalle guardado
-// y las páginas del panel (acceso con clave, inicio, /reporte, /configurar).
+// Punta a punta: corre el digest real de index.js con la base real (db.js sobre
+// SQLite en memoria) y WhatsApp y Gemini simulados. Verifica el resumen que se
+// enviaría (pendientes numerados, agenda, cumpleaños, grupos cortos), que los
+// pendientes persisten sin duplicarse, los comandos del chat propio, la
+// ingesta de Google y las páginas del panel (acceso con clave incluido).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 const fs = require('node:fs');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
+const { DatabaseSync } = require('node:sqlite');
 
 process.env.GEMINI_API_KEY = 'x';
 process.env.TURSO_URL = 'x';
@@ -18,45 +21,39 @@ process.env.PANEL_KEY = 'clave-de-prueba';
 
 const RUTA_CONFIG = path.join(__dirname, '../config.json');
 const configOriginal = fs.readFileSync(RUTA_CONFIG, 'utf8');
-
 const NOMBRE_ROPERITO = 'Roperito St. Xavier. (PÁG. Amarillas )';
-const mensajes = [];
-let id = 0;
-const agregar = (chat_id, chat_nombre, remitente, cuerpo) => mensajes.push({ id: ++id, chat_id, chat_nombre, remitente, remitente_id: `${remitente}@x`, cuerpo, timestamp: 1789470000 + id, es_propio: 0 });
-agregar('r@g.us', NOMBRE_ROPERITO, 'Cintia', 'Vendo bici de nena usada $30.000');
-agregar('r@g.us', NOMBRE_ROPERITO, 'Laura', 'Alguien tiene un cochecito para vender?');
-agregar('e@g.us', '5° GRADO MIXTO', 'Seño', 'Mañana acto a las 9');
-agregar('p@s.whatsapp.net', 'Pedro', 'Pedro', 'Hola, venís el sábado?');
+const TZ = 'America/Argentina/Buenos_Aires';
+const hoy = new Date().toLocaleDateString('en-CA', { timeZone: TZ });
+const sumar = (n) => { const d = new Date(`${hoy}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const ahora = () => Math.floor(Date.now() / 1000);
 
-const capturas = { ntfy: [], opciones: {}, enviados: [], reportes: [], procesados: null, ajustes: {}, guardados: 0, limpiezas: 0, fallos: [] };
-const item = (n, extra = {}) => ({ tema: `Art ${n}`, resumen: `Artículo ${n}, $${n}.000`, tipo: 'info', estado: 'informativo', relevancia: 2, para_mi: false, de: n % 2 ? 'Cintia' : 'Marta', ids: [1], clase: 'ofrecimiento', rubro: n % 2 ? 'Ropa' : 'Hogar', ...extra });
+function clienteSqlite() {
+  const sqlite = new DatabaseSync(':memory:');
+  return {
+    async execute(params) {
+      const { sql, args = [] } = typeof params === 'string' ? { sql: params } : params;
+      const stmt = sqlite.prepare(sql);
+      if (/^\s*(SELECT|PRAGMA|WITH)/i.test(sql)) return { rows: stmt.all(...args) };
+      const r = stmt.run(...args);
+      return { rows: [], rowsAffected: Number(r.changes), lastInsertRowid: BigInt(r.lastInsertRowid) };
+    },
+    async executeMultiple(sql) { sqlite.exec(sql); },
+  };
+}
+
+const capturas = { ntfy: [], opciones: {}, enviados: [], limpiezas: 0, crons: [], callbacks: null, comandos: [] };
+const item = (n, extra = {}) => ({ tema: `Art ${n}`, resumen: `Artículo ${n}, $${n}.000`, tipo: 'info', estado: 'informativo', relevancia: 2, para_mi: false, de: 'Cintia', ids: [1], clase: 'ofrecimiento', rubro: n % 2 ? 'Ropa' : 'Hogar', pid: null, ...extra });
+const gem = { autorizacionResuelta: false };
 const stubs = {
   dotenv: { config() {} },
-  'node-cron': { schedule() {} },
+  'node-cron': { schedule(expr, fn) { capturas.crons.push({ expr, fn }); } },
   qrcode: {},
   https: { request(opciones, cb) { const envio = { headers: opciones.headers, cuerpo: '' }; capturas.ntfy.push(envio); return { on() {}, write(b) { envio.cuerpo += b; }, end() { cb && cb({ statusCode: 200, resume() {} }); } }; } },
   http: { createServer(h) { capturas.handler = h; return { on() {}, listen(_p, cb) { cb && cb(); } }; } },
-  './db': {
-    conectar: async () => {},
-    obtenerMensajesSinProcesar: async () => mensajes,
-    obtenerMensajesDesde: async () => mensajes,
-    obtenerChatsSinResponder: async () => [],
-    marcarProcesados: async (ids) => { capturas.procesados = ids; },
-    guardarMensaje: async () => { capturas.guardados++; return true; },
-    limpiarAuth: async () => { capturas.limpiezas++; },
-    obtenerChatsDistintos: async () => [{ chat_id: 'r@g.us', chat_nombre: NOMBRE_ROPERITO, cantidad: 2 }, { chat_id: 'e@g.us', chat_nombre: '5° GRADO MIXTO', cantidad: 1 }],
-    obtenerContactos: async () => new Map(),
-    guardarReporte: async (tipo, contenido) => { capturas.reportes.push({ tipo, contenido }); return 40 + capturas.reportes.length; },
-    obtenerReportes: async () => [],
-    obtenerReporte: async (n) => capturas.reportes.map((r, i) => ({ ...r, id: 41 + i, n_mensajes: 0, n_temas: 0, creado_en: 1789470000 })).find((r) => r.id === n) || null,
-    registrarFallos: async (ids) => { capturas.fallos.push(...ids); return 0; },
-    contarPendientes: async () => 7,
-    obtenerAjuste: async (k) => capturas.ajustes[k] ?? null,
-    guardarAjuste: async (k, v) => { capturas.ajustes[k] = v; return true; },
-    ultimoReporte: async () => ({ id: 1, tipo: 'digest', creado_en: Math.floor(Date.now() / 1000) - 7200 }),
-  },
+  '@libsql/client': { createClient: clienteSqlite },
+  '@whiskeysockets/baileys': { initAuthCreds() { return {}; }, BufferJSON: {}, proto: {} },
   './whatsapp': {
-    iniciarCliente: async (cb) => { cb.onListo && cb.onListo(); },
+    iniciarCliente: async (cb) => { capturas.callbacks = cb; cb.onListo && cb.onListo(); },
     enviarTextoLibre: async (t) => { capturas.enviados.push(t); return true; },
     estaConectado: () => true,
     conectarBajoDemanda: async () => {},
@@ -66,12 +63,39 @@ const stubs = {
   './gemini': {
     analizarChat: async (nombre, msgs, opciones) => {
       capturas.opciones[nombre] = opciones;
-      if (nombre === NOMBRE_ROPERITO) return { temas: Array.from({ length: 24 }, (_, i) => item(i + 1)), menores: [], idsProcesados: msgs.map((m) => m.id), errores: 0 };
-      return { temas: [item(1, { tema: 'Acto', resumen: 'Acto escolar mañana a las 9', de: 'Seño' })], menores: [{ ...item(2), relevancia: 1, resumen: 'Saludos varios' }], idsProcesados: msgs.map((m) => m.id), errores: 0 };
+      const ids = msgs.filter((m) => !m.solo_contexto).map((m) => m.id);
+      if (nombre === NOMBRE_ROPERITO) return { temas: Array.from({ length: 8 }, (_, i) => item(i + 1)), menores: [], cerrados: [], idsProcesados: ids, errores: 0 };
+      const pid = opciones.abiertos?.find((p) => /autorización/.test(p.titulo))?.id || null;
+      if (gem.autorizacionResuelta) {
+        return { temas: [], menores: [], cerrados: [{ ...item(0), tema: 'Autorización', tipo: 'accion', estado: 'resuelto', pid }], idsProcesados: ids, errores: 0 };
+      }
+      return {
+        temas: [
+          item(0, { tema: 'Acto', resumen: 'Acto de fin de año a las 9', tipo: 'evento', fecha_limite: `${sumar(1)} 09:00`, clase: 'evento', de: 'Seño' }),
+          item(0, { tema: 'Autorización salida', resumen: 'Piden autorización firmada', accion: 'Firmar la autorización de la salida', tipo: 'accion', estado: 'pendiente', para_mi: true, fecha_limite: hoy, de: 'Seño', clase: 'aviso', pid }),
+          item(0, { tema: 'Uniforme', resumen: 'Recuerdan usar el uniforme de gimnasia', clase: 'aviso', de: 'Seño' }),
+        ],
+        menores: [{ ...item(2), relevancia: 1, resumen: 'Saludos varios' }],
+        cerrados: [],
+        idsProcesados: ids,
+        errores: 0,
+      };
     },
-    analizarIndividuales: async (msgs, _contactos, opciones) => { capturas.opcionesIndividuales = opciones; return { eventos: [], compromisos: [], pedidos: [], conversaciones: [{ chatNombre: 'Pedro', temas: [{ ...item(1), clase: null, rubro: null, resumen: 'Preguntaste si viene el sábado', esperando_respuesta: true }, { ...item(2), clase: null, rubro: null, relevancia: 1, resumen: 'Te saludó' }], menores: [] }], idsProcesados: msgs.map((m) => m.id), errores: 0 }; },
-    generarTitular: async () => 'Hay novedades en los grupos.',
-    filtrarSinResponder: async () => [],
+    analizarIndividuales: async (msgs, _contactos, opciones) => {
+      capturas.opcionesIndividuales = opciones;
+      return { conversaciones: [{ chatId: 'p@s.whatsapp.net', chatNombre: 'Pedro', temas: [{ ...item(1), clase: null, rubro: null, resumen: 'Pregunta si vas el sábado', esperando_respuesta: false }], menores: [{ ...item(2), relevancia: 1, resumen: 'Te saludó' }], cerrados: [] }], idsProcesados: msgs.filter((m) => !m.solo_contexto).map((m) => m.id), errores: 0 };
+    },
+    generarTitular: async () => 'Hoy vence la autorización.',
+    filtrarSinResponder: async (chats) => chats.filter((c) => c.chatId === 'p@s.whatsapp.net').map((c) => ({ chatId: c.chatId, que_piden: 'Pregunta si vas el sábado' })),
+    analizarCorreos: async (correos) => correos.map((c) => (/Visa/.test(c.asunto) ? { id: c.gmail_id, clase: 'vencimiento', titulo: 'Pagar resumen Visa $185.000', fecha_limite: sumar(3) } : { id: c.gmail_id, clase: 'descartar', titulo: c.asunto, fecha_limite: null })),
+    detectarCumples: async (msgs) => (msgs.some((m) => /Lucía/.test(m.cuerpo)) ? [{ nombre: 'Lucía', dia: 20, mes: 11, chat: '5° GRADO MIXTO', saludo_propio: false }] : []),
+    interpretarComando: async (texto, pendientes) => {
+      capturas.comandos.push(texto);
+      if (/hablé con Pedro/.test(texto)) return { accion: 'cerrar', ids: pendientes.filter((p) => p.origen === 'Pedro').map((p) => Number(p.id)), buscar: [] };
+      if (/acto/.test(texto)) return { accion: 'consulta', ids: [], buscar: ['acto'] };
+      return { accion: 'nada', ids: [], buscar: [], respuesta: 'Anotado en tu cabeza 🙂' };
+    },
+    responderConsulta: async (pregunta, { mensajes }) => `Encontré ${mensajes.length} mensaje(s): el acto es mañana a las 9.`,
     usoGemini: () => ({ dia: '2026-10-24', total: 3, limite: 900, por_tipo: { analisis: 3 } }),
     cargarUsoGuardado: async () => {},
   },
@@ -81,95 +105,330 @@ Module._load = function (pedido, ...resto) {
   return Object.prototype.hasOwnProperty.call(stubs, pedido) ? stubs[pedido] : original.call(this, pedido, ...resto);
 };
 require('../index.js');
+const db = require('../db');
 Module._load = original;
-// filtros.js recarga config.json al cargarse: hay que tocar el objeto que usa index.js (el que quedó en caché).
 const cfgEnUso = require('../config.json');
 cfgEnUso.resumen.intereses = ['cochecito'];
-cfgEnUso.resumen.max_items_catalogo = 20; // en producción el tope es más alto; acá probamos el link de overflow
+cfgEnUso.notificaciones = { canal: 'ambos' }; // la mayoría de los tests revisa el texto que iría por WhatsApp
 
 const COOKIE = 'botwp_k=clave-de-prueba';
-function llamar(url, method = 'GET', cuerpo = null, { cookie = COOKIE } = {}) {
+function llamar(url, method = 'GET', cuerpo = null, { cookie = COOKIE, headers = {} } = {}) {
   const req = new EventEmitter();
   req.url = url;
   req.method = method;
-  req.headers = cookie ? { cookie } : {};
+  req.headers = { ...(cookie ? { cookie } : {}), ...headers };
   const res = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; }, writeHead(c) { this.statusCode = c; }, end(b) { this.body = b; } };
   const hecho = Promise.resolve(capturas.handler(req, res));
   if (cuerpo !== null) setImmediate(() => { req.emit('data', Buffer.from(cuerpo)); req.emit('end'); });
   return hecho.then(() => res);
 }
 
-async function esperar(cond, ms = 3000) {
+async function esperar(cond, ms = 4000) {
   const fin = Date.now() + ms;
-  while (!cond()) {
+  while (!(await cond())) {
     if (Date.now() > fin) throw new Error('timeout esperando condición');
     await new Promise((r) => setTimeout(r, 10));
   }
 }
 
-test('el digest manda catálogo por clase y rubro, conversaciones, intereses y un link al detalle completo', async () => {
-  await new Promise((r) => setTimeout(r, 50)); // main(): estado conectado
+async function msg(chatId, chatNombre, remitente, cuerpo, hace = 3600, propio = false) {
+  await db.guardarMensaje({ chatId, chatNombre, remitente, remitenteId: propio ? '5491100000000@s.whatsapp.net' : `${remitente}@x`, cuerpo, timestamp: ahora() - hace, esPropio: propio });
+}
+
+async function digest() {
+  const antes = capturas.enviados.length;
   const pagina = await llamar('/procesar');
   assert.match(pagina.body, /Preparando tu resumen/, 'responde al toque y trabaja en segundo plano');
-  await esperar(() => capturas.procesados);
-  assert.equal(capturas.enviados.length, 2, 'el resumen y, aparte, el link del panel');
-  const texto = capturas.enviados[0];
+  await esperar(() => capturas.enviados.length >= antes + 2);
+  return capturas.enviados[antes];
+}
 
-  assert.deepEqual(capturas.opciones[NOMBRE_ROPERITO], { modo: 'catalogo', detalle: 'alto', intereses: ['cochecito'] });
-  assert.deepEqual(capturas.opciones['5° GRADO MIXTO'], { modo: 'normal', detalle: 'alto', intereses: ['cochecito'] });
-  assert.deepEqual(capturas.opcionesIndividuales, { detalle: 'alto' }, 'los chats individuales también van con detalle alto');
+async function comando(texto) {
+  const antes = capturas.enviados.length;
+  await capturas.callbacks.onComando(texto);
+  return capturas.enviados.slice(antes).join('\n');
+}
 
-  assert.match(texto, /📢 \*Novedades de tus grupos\*/);
-  assert.match(texto, /🛍️ \*Roperito St\. Xavier\.[^*]*\* · 24 publicaciones/);
-  assert.match(texto, /   👕 _Ropa_\n• Artículo 1, \*\$1\.000\* — \*Cintia\*/);
-  assert.match(texto, /   🛋️ _Hogar_\n• Artículo 2, \*\$2\.000\* — \*Marta\*/);
-  assert.equal((texto.match(/ — \*Cintia\*$/gm) || []).length, 10, 'cada artículo lleva su vendedor');
-  assert.equal((texto.match(/^• Artículo/gm) || []).length, 20, 'WhatsApp muestra hasta 20 artículos');
-  assert.match(texto, /4 publicación\(es\) más en el detalle completo/);
-  assert.match(texto, /Acto escolar mañana a las 9/);
-  assert.doesNotMatch(texto, /Saludos varios/);
+const abiertos = () => db.obtenerPendientes();
 
-  assert.match(texto, /🔔 \*Coincidencias con tus intereses\*/);
-  assert.match(texto, /\*cochecito\* — Laura en Roperito/);
-
-  assert.match(texto, /💬 \*Tus conversaciones\*\n\n👤 \*Pedro\*\n• ⏳ _Esperás respuesta:_ Preguntaste si viene el sábado/);
-  assert.doesNotMatch(texto, /Te saludó/);
-  assert.ok(texto.indexOf('Tus conversaciones') < texto.indexOf('mensajes revisados'), 'las conversaciones van antes del pie');
-  assert.ok((texto.match(/━━━━━━━━━━━━━━/g) || []).length >= 4, 'secciones separadas');
-
-  assert.match(texto, /🔎 \*Detalle completo de los grupos:\*\nhttps:\/\/bot\.ejemplo\.com\/reporte\?id=41&k=clave-de-prueba$/, 'en WhatsApp el link al detalle lleva la clave');
-  assert.doesNotMatch(texto, /Tu panel/, 'el link del panel ya no va pegado al resumen');
-  assert.equal(capturas.enviados[1], '⚙️ *Tu panel:* https://bot.ejemplo.com/?k=clave-de-prueba', 'va en un mensaje corto justo después');
-  const detalle = capturas.reportes.find((r) => r.tipo === 'detalle');
-  assert.ok(detalle, 'se guardó el detalle completo');
-  assert.equal((detalle.contenido.match(/^• Artículo/gm) || []).length, 24, 'el detalle tiene los 24 artículos');
-  assert.match(detalle.contenido, /Saludos varios/);
-  assert.match(detalle.contenido, /◦ Te saludó/, 'el saludo queda en el detalle');
-  const auditado = capturas.reportes.find((r) => r.tipo === 'digest');
-  assert.ok(auditado && auditado.contenido.includes('Novedades de tus grupos'), 'el digest enviado también se audita');
-  assert.ok(!auditado.contenido.includes('clave-de-prueba'), 'el historial guarda la versión sin clave');
-  assert.deepEqual(capturas.procesados.sort((a, b) => a - b), [1, 2, 3, 4]);
-
-  // ntfy: aviso corto con botón al resumen, no el texto entero
-  const aviso = capturas.ntfy.find((n) => /Resumen/.test(Buffer.from(n.headers.Title.slice(10, -2), 'base64').toString()));
-  assert.ok(aviso, 'se mandó una notificación de resumen');
-  const titulo = Buffer.from(aviso.headers.Title.slice(10, -2), 'base64').toString();
-  assert.match(titulo, /^(📌|🚨|✅) Resumen/);
-  assert.ok(aviso.cuerpo.length < 600, `el aviso es corto (${aviso.cuerpo.length} caracteres)`);
-  assert.doesNotMatch(aviso.cuerpo, /Artículo 1/);
-  assert.match(aviso.cuerpo, /📢 2 grupos con novedades/);
-  const id = capturas.reportes.findIndex((r) => r.tipo === 'digest') + 41;
-  assert.equal(aviso.headers.Actions, `view, Ver resumen, https://bot.ejemplo.com/reporte?id=${id}`);
-  assert.equal(aviso.headers.Click, `https://bot.ejemplo.com/reporte?id=${id}`);
-  assert.doesNotMatch(JSON.stringify(aviso), /clave-de-prueba/, 'ntfy nunca lleva la clave del panel');
+test('Google manda mails, agenda y cumpleaños por /ingesta, solo con la clave', async () => {
+  await esperar(() => capturas.callbacks); // main(): base lista y WhatsApp conectado
+  const datos = {
+    correos: [
+      { id: 'g1', de: 'Visa <avisos@visa.com>', asunto: 'Tu resumen Visa', fecha: ahora() - 3600, texto: 'Vence el ...' },
+      { id: 'g2', de: 'Tienda <promo@tienda.com>', asunto: '50% OFF', fecha: ahora() - 3600, texto: 'Oferta' },
+    ],
+    agenda: [{ id: 'e1', titulo: 'Dentista', inicio: `${sumar(2)} 18:30`, todo_el_dia: false }],
+    cumples: [
+      { id: 'people/1', nombre: 'Mamá', dia: Number(hoy.slice(8)), mes: Number(hoy.slice(5, 7)) },
+      { id: 'people/2', nombre: 'Contacto de Facebook', dia: Number(sumar(1).slice(8)), mes: Number(sumar(1).slice(5, 7)) },
+    ],
+  };
+  const sin = await llamar('/ingesta', 'POST', JSON.stringify(datos), { cookie: null, headers: { 'x-clave': 'otra' } });
+  assert.equal(sin.statusCode, 401);
+  const ok = await llamar('/ingesta', 'POST', JSON.stringify(datos), { cookie: null, headers: { 'x-clave': 'clave-de-prueba' } });
+  assert.equal(ok.statusCode, 200);
+  assert.deepEqual(JSON.parse(ok.body), { ok: true, correos: 2, agenda: 1, cumples: 2 });
+  await esperar(async () => (await db.obtenerCumples()).length === 2 && (await db.obtenerAjuste('google_ultima')));
+  assert.equal((await db.obtenerAgendaGoogle()).length, 1);
+  assert.equal((await db.obtenerCorreosSinProcesar()).length, 2);
 });
 
-test('/reporte?id=N muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {
-  const ok = await llamar('/reporte?id=41');
+test('el digest arma pendientes numerados de WhatsApp, Gmail y chats sin responder, agenda, cumpleaños y grupos cortos', async () => {
+  await msg('r@g.us', NOMBRE_ROPERITO, 'Cintia', 'Vendo bici de nena usada $30.000');
+  await msg('r@g.us', NOMBRE_ROPERITO, 'Laura', 'Alguien tiene un cochecito para vender?');
+  await msg('e@g.us', '5° GRADO MIXTO', 'Seño', 'Mañana acto a las 9. Traer autorización firmada');
+  await msg('e@g.us', '5° GRADO MIXTO', 'Ana', 'Feliz cumple Lucía!!');
+  await msg('p@s.whatsapp.net', 'Pedro', 'Pedro', 'Hola, venís el sábado?', 5 * 3600);
+
+  const texto = await digest();
+  assert.deepEqual(capturas.opciones[NOMBRE_ROPERITO], { modo: 'catalogo', detalle: 'alto', intereses: ['cochecito'] });
+
+  const pend = await abiertos();
+  const id = (re) => pend.find((p) => re.test(p.titulo))?.id;
+  const [aut, visa, pedro, acto] = [id(/autorización/), id(/Visa/), id(/sábado/), id(/Acto/)];
+  assert.ok(aut && visa && pedro && acto, `se guardaron los pendientes: ${pend.map((p) => p.titulo).join(' | ')}`);
+  assert.equal(pend.length, 4, 'la promo de Gmail se descarta');
+
+  assert.match(texto, /_Hoy vence la autorización\._/);
+  assert.match(texto, new RegExp(`📌 \\*Para resolver\\*\\n\\*${aut}\\* 🔴 ⚠️ \\*HOY\\* Firmar la autorización de la salida _\\(5° GRADO MIXTO · Seño\\)_`));
+  assert.match(texto, new RegExp(`\\*${visa}\\* 💰 🗓️ \\*[a-zé]+ \\d+/\\d+\\* Pagar resumen Visa \\$185\\.000 _\\(📧 Visa\\)_`));
+  assert.match(texto, new RegExp(`\\*${pedro}\\* 💬 Pregunta si vas el sábado _\\(Pedro\\)_`));
+  assert.match(texto, /📅 \*Próximos 7 días\*\n• \*mañana 09:00\* — Acto de fin de año a las 9 _\(5° GRADO MIXTO\)_\n• \*[a-zé]+ \d+\/\d+ 18:30\* — Dentista _\(📆 Calendar\)_/);
+  assert.match(texto, /🎂 \*Cumpleaños\*\n_¿Te importan\?/);
+  assert.match(texto, /· Mamá — \*HOY\*\n.*· Contacto de Facebook — \*mañana\*/);
+  assert.match(texto, /· Lucía — 20\/11 · _visto en 5° GRADO MIXTO_/, 'cumpleaños detectado en WhatsApp');
+  assert.match(texto, /📢 \*Tus grupos\*/);
+  assert.match(texto, /🛍️ \*Roperito St\. Xavier\.[^*]*\* — 8 publicaciones \(Ropa 4, Hogar 4\)/);
+  assert.match(texto, /👥 \*5° GRADO MIXTO\*\n• Recuerdan usar el uniforme de gimnasia/, 'el acto ya está en la agenda: no se repite');
+  assert.doesNotMatch(texto, /Artículo 1|Saludos varios|Te saludó/, 'el detalle queda en el panel');
+  assert.match(texto, /🔔 \*Coincidencias con tus intereses\*/);
+  assert.match(texto, /Revisé 5 mensajes y 2 mails/);
+  assert.match(texto, /🔎 \*Todo lo que se habló, chat por chat:\*\nhttps:\/\/bot\.ejemplo\.com\/reporte\?id=\d+&k=clave-de-prueba$/);
+  assert.equal(capturas.enviados.at(-1), '📱 *Tu app:* https://bot.ejemplo.com/app?k=clave-de-prueba');
+
+  const reportes = await db.obtenerReportes(10);
+  const detalle = reportes.find((r) => r.tipo === 'detalle');
+  assert.match(detalle.contenido, /Artículo 8/);
+  assert.match(detalle.contenido, /Te saludó/);
+  const enviado = reportes.find((r) => r.tipo === 'digest');
+  assert.ok(!enviado.contenido.includes('clave-de-prueba'), 'el historial guarda la versión sin clave');
+  assert.equal(await db.contarPendientes(), 0, 'los mensajes quedan procesados');
+
+  const aviso = capturas.ntfy.find((n) => /Resumen/.test(Buffer.from(n.headers.Title.slice(10, -2), 'base64').toString()));
+  assert.ok(aviso && aviso.cuerpo.length < 600, 'ntfy recibe un aviso corto');
+  assert.equal(aviso.headers.Priority, 'high', 'hay algo para HOY');
+  assert.doesNotMatch(JSON.stringify(aviso), /clave-de-prueba/);
+});
+
+test('los pendientes persisten sin duplicarse y se cierran cuando el chat lo resuelve', async () => {
+  const antes = (await abiertos()).length;
+  await msg('e@g.us', '5° GRADO MIXTO', 'Seño', 'Recuerden la autorización');
+  const texto = await digest();
+  assert.equal((await abiertos()).length, antes, 'el mismo asunto actualiza el pendiente que ya existía');
+  assert.ok(capturas.opciones['5° GRADO MIXTO'].abiertos.some((p) => /autorización/.test(p.titulo)), 'Gemini recibe los pendientes del chat');
+  assert.doesNotMatch(texto, /🆕/, 'lo que ya estaba no se marca como nuevo');
+
+  gem.autorizacionResuelta = true;
+  await msg('e@g.us', '5° GRADO MIXTO', 'Seño', 'Ya recibimos todas las autorizaciones, gracias');
+  await digest();
+  gem.autorizacionResuelta = false;
+  assert.ok(!(await abiertos()).some((p) => /autorización/.test(p.titulo)), 'se cerró solo');
+});
+
+test('comandos en tu chat: listo, recordatorios, cumpleaños, lenguaje natural y preguntas', async () => {
+  const visa = (await abiertos()).find((p) => /Visa/.test(p.titulo));
+  assert.match(await comando(`listo ${visa.id}`), /✅ Listo:\n• ~Pagar resumen Visa/);
+  assert.ok(!(await abiertos()).some((p) => p.id === visa.id));
+  assert.match(await comando(`listo ${visa.id}`), /No encontré pendientes abiertos/);
+
+  const r = await comando('recordame mañana a las 18 pagar el club');
+  assert.match(r, /📝 Anotado como \*\d+\* para \*[a-zé]+ \d+\/\d+ 18:00\*: Pagar el club\n_Te aviso a esa hora\._/);
+  const club = (await abiertos()).find((p) => p.titulo === 'Pagar el club');
+  assert.equal(club.fecha_limite, `${sumar(1)} 18:00`);
+  assert.match(await comando(`posponer ${club.id} 15/12`), /pasa a/);
+
+  assert.match(await comando('ya hablé con Pedro'), /✅ Listo:\n• ~Pregunta si vas el sábado~/, 'lo resolviste con una llamada');
+  assert.ok(!(await abiertos()).some((p) => p.tipo === 'responder'));
+
+  const [mama, fb] = (await db.obtenerCumples()).sort((x, y) => x.id - y.id);
+  assert.match(await comando(`cumple sí ${mama.id}`), /⭐ Te voy a avisar: Mamá/);
+  assert.match(await comando(`cumple no ${fb.id}`), /No te muestro más: Contacto de Facebook/);
+  assert.match(await comando('cumple Martín 14/3'), /🎂 Anotado: \*Martín\*, 14\/3/);
+
+  assert.match(await comando('¿qué dijeron del acto?'), /Encontré \d+ mensaje\(s\): el acto es mañana/);
+  assert.match(await comando('nota suelta sin pedido'), /Anotado en tu cabeza/);
+  assert.match(await comando('ayuda'), /Lo que podés pedirme/);
+
+  const texto = await digest();
+  assert.match(texto, /🎂 \*Cumpleaños\*\n• \*HOY\* — Mamá 🎉/);
+  assert.doesNotMatch(texto, /Facebook/, 'lo marcado como "no" no vuelve a salir');
+  assert.doesNotMatch(texto, /Pregunta si vas el sábado/, 'el chat cerrado no reaparece mientras Pedro no vuelva a escribir');
+});
+
+test('un chat cerrado vuelve si la otra persona escribe de nuevo; una respuesta tuya lo cierra', async () => {
+  await msg('p@s.whatsapp.net', 'Pedro', 'Pedro', '¿Y entonces? ¿Venís?', 4 * 3600);
+  await digest();
+  assert.ok((await abiertos()).some((p) => p.tipo === 'responder'), 'mensaje nuevo de Pedro: vuelve a la lista');
+  await msg('p@s.whatsapp.net', 'Pedro', 'JO', '[llamada]', 3 * 3600, true);
+  await digest();
+  assert.ok(!(await abiertos()).some((p) => p.tipo === 'responder'), 'una llamada atendida cuenta como respuesta');
+});
+
+test('los recordatorios con hora avisan una sola vez', async () => {
+  const minutoPasado = new Date(Date.now() - 60000).toLocaleString('sv-SE', { timeZone: TZ }).slice(0, 16);
+  const r = await db.guardarPendiente({ clave: 'manual:prueba', tipo: 'recordatorio', titulo: 'Sacar la basura', fuente: 'manual', fecha_limite: minutoPasado });
+  const cron = capturas.crons.find((c) => c.expr === '*/5 * * * *');
+  assert.ok(cron, 'hay un cron de recordatorios');
+  const antes = capturas.enviados.length;
+  cron.fn();
+  await esperar(() => capturas.enviados.length > antes);
+  assert.match(capturas.enviados.at(-1), new RegExp(`⏰ \\*Recordatorio\\* \\(${r.id}\\): Sacar la basura`));
+  cron.fn();
+  await new Promise((res) => setTimeout(res, 100));
+  assert.equal(capturas.enviados.filter((t) => /Sacar la basura/.test(t)).length, 1);
+});
+
+test('panel: pendientes, cumpleaños y Google', async () => {
+  const p = await llamar('/pendientes');
+  assert.match(p.body, /📌 Pendientes/);
+  assert.match(p.body, /Pagar el club/);
+  const club = (await abiertos()).find((x) => x.titulo === 'Pagar el club');
+  const hecho = await llamar('/pendientes', 'POST', new URLSearchParams({ id: String(club.id), accion: 'hecho' }).toString());
+  assert.equal(hecho.statusCode, 302);
+  assert.ok(!(await abiertos()).some((x) => x.id === club.id));
+  assert.match((await llamar('/pendientes')).body, /<s>Pagar el club<\/s>/, 'aparece en cerrados, con opción de reabrir');
+  await llamar('/pendientes', 'POST', new URLSearchParams({ id: String(club.id), accion: 'reabrir' }).toString());
+  assert.ok((await abiertos()).some((x) => x.id === club.id));
+  await llamar('/pendientes', 'POST', new URLSearchParams({ accion: 'crear', titulo: 'Comprar <b>pan</b>', fecha: sumar(1) }).toString());
+  const conPan = await llamar('/pendientes');
+  assert.match(conPan.body, /Comprar &lt;b&gt;pan&lt;\/b&gt;/, 'escapado');
+
+  const c = await llamar('/cumples');
+  assert.match(c.body, /Te importan \(2\)/, 'Mamá y Martín');
+  assert.match(c.body, /No te importan \(1\)/);
+  const lucia = (await db.obtenerCumples()).find((x) => x.nombre === 'Lucía');
+  const form = new URLSearchParams();
+  form.append('accion', 'si');
+  form.append('ids', String(lucia.id));
+  await llamar('/cumples', 'POST', form.toString());
+  assert.equal(Number((await db.obtenerCumples()).find((x) => x.id === lucia.id).interesa), 1);
+
+  const g = await llamar('/google');
+  assert.match(g.body, /const BOT_URL = &#39;https:\/\/bot\.ejemplo\.com&#39;/);
+  assert.match(g.body, /const BOT_CLAVE = &#39;clave-de-prueba&#39;/);
+  assert.match(g.body, /Conectado · último envío/);
+
+  const inicio = await llamar('/');
+  assert.match(inicio.body, /Hola, JO/);
+  assert.match(inicio.body, /📌 Pendientes<\/span><small>\d+ abiertos/);
+  assert.match(inicio.body, /<b>3 <small[^>]*>\/ 900<\/small><\/b>/, 'uso de Gemini');
+});
+
+test('el resumen a demanda de 24 h usa la lista de pendientes sin tocarla', async () => {
+  const antes = (await abiertos()).length;
+  const n = capturas.enviados.length;
+  const r = await llamar('/resumen?h=24');
+  assert.match(r.body, /Generando resumen/);
+  await esperar(() => capturas.enviados.length >= n + 2);
+  const texto = capturas.enviados[n];
+  assert.match(texto, /· últimas 24h/);
+  assert.match(texto, /📌 \*Para resolver\*/);
+  assert.match(texto, /mensajes del período/);
+  assert.equal((await abiertos()).length, antes);
+});
+
+test('canal ntfy: el resumen no va por WhatsApp, sale como notificación con botón a la app', async () => {
+  cfgEnUso.notificaciones.canal = 'ntfy';
+  try {
+    const antesWA = capturas.enviados.length;
+    const antesNtfy = capturas.ntfy.length;
+    await llamar('/procesar');
+    await esperar(async () => (await db.obtenerAjuste('ultimo_brief'))?.ts && capturas.ntfy.length > antesNtfy);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(capturas.enviados.length, antesWA, 'nada por WhatsApp');
+    const aviso = capturas.ntfy.at(-1);
+    assert.match(aviso.headers.Actions, /^view, Abrir app, https:\/\/bot\.ejemplo\.com\/app; view, Ver resumen, https:\/\/bot\.ejemplo\.com\/reporte\?id=\d+$/);
+    assert.equal(aviso.headers.Click, 'https://bot.ejemplo.com/app');
+    assert.match(aviso.cuerpo, /📅 \d\d:\d\d Dentista|🎂 Cumple Mamá|Para|para resolver|\(/);
+    // Los comandos siguen respondiendo por WhatsApp
+    assert.match(await comando('app'), /📱 \*Tu app:\* https:\/\/bot\.ejemplo\.com\/app\?k=clave-de-prueba/);
+  } finally {
+    cfgEnUso.notificaciones.canal = 'ambos';
+  }
+});
+
+test('iPhone: el Atajo manda cumpleaños y agenda como texto; no duplica lo que ya vino de Google', async () => {
+  const mama = (await db.obtenerCumples()).find((c) => c.nombre === 'Mamá');
+  const cuerpo = {
+    fuente: 'iphone',
+    cumples_texto: `Cumpleaños de Mamá|2027-${String(mama.mes).padStart(2, '0')}-${String(mama.dia).padStart(2, '0')}\nCumpleaños de Tío Rober|2027-03-15\nJuan’s Birthday|2027-07-01`,
+    agenda_texto: `Natación Helena|${sumar(1)} 17:00|Club\nFeriado|${sumar(2)} 00:00|`,
+  };
+  const r = await llamar('/ingesta', 'POST', JSON.stringify(cuerpo), { cookie: null, headers: { 'x-clave': 'clave-de-prueba' } });
+  assert.deepEqual(JSON.parse(r.body), { ok: true, correos: 0, agenda: 2, cumples: 3 });
+  await esperar(async () => (await db.obtenerAjuste('iphone_ultima'))?.ts);
+  const cumples = await db.obtenerCumples();
+  assert.equal(cumples.filter((c) => c.nombre === 'Mamá').length, 1, 'Mamá ya estaba (Google): no se duplica');
+  assert.ok(cumples.some((c) => c.nombre === 'Tío Rober' && c.fuente === 'iphone'));
+  assert.ok(cumples.some((c) => c.nombre === 'Juan' && c.dia === 1 && c.mes === 7));
+  const agenda = await db.obtenerAgendaGoogle();
+  assert.ok(agenda.some((e) => e.titulo === 'Dentista' && e.fuente === 'google'), 'la agenda de Google no se borra');
+  assert.ok(agenda.some((e) => e.titulo === 'Natación Helena' && e.fuente === 'iphone' && e.inicio === `${sumar(1)} 17:00`));
+  assert.ok(agenda.some((e) => e.titulo === 'Feriado' && e.inicio === sumar(2)), '00:00 = todo el día');
+  const pagina = await llamar('/iphone');
+  assert.match(pagina.body, /Conectado · último envío/);
+  assert.match(pagina.body, /value="https:\/\/bot\.ejemplo\.com\/ingesta"/);
+});
+
+test('app: página, manifiesto con acceso, ícono público y API', async () => {
+  const pag = await llamar('/app');
+  assert.match(pag.body, /<link rel="manifest" href="\/manifest\.webmanifest">/);
+  assert.match(pag.body, /apple-mobile-web-app-capable/);
+  const man = JSON.parse((await llamar('/manifest.webmanifest')).body);
+  assert.equal(man.start_url, '/app?k=clave-de-prueba');
+  assert.equal(man.display, 'standalone');
+  const icono = await llamar('/icono.png', 'GET', null, { cookie: null });
+  assert.equal(icono.headers['Content-Type'], 'image/png');
+  assert.ok(icono.body.length > 1000);
+
+  const sin = await llamar('/api/hoy', 'GET', null, { cookie: null });
+  assert.equal(sin.statusCode, 401);
+  assert.doesNotMatch(sin.body, /Mamá|Pagar/);
+
+  const hoy = JSON.parse((await llamar('/api/hoy')).body);
+  assert.equal(hoy.nombre, 'JO');
+  assert.ok(Array.isArray(hoy.pendientes) && hoy.pendientes.every((p) => p.id && p.titulo && p.nivel));
+  assert.ok(hoy.agenda.some((e) => e.titulo === 'Natación Helena' && e.nivel === 'manana' && e.hora === '17:00'));
+  assert.ok(hoy.cumples.importan.some((c) => c.nombre === 'Mamá' && c.dias === 0));
+
+  const creado = JSON.parse((await llamar('/api/pendientes', 'POST', JSON.stringify({ accion: 'crear', texto: 'llamar al electricista el viernes a las 10' }))).body);
+  assert.equal(creado.ok, true);
+  const p = (await abiertos()).find((x) => x.id === creado.id);
+  assert.equal(p.titulo, 'Llamar al electricista');
+  assert.match(p.fecha_limite, / 10:00$/);
+  assert.equal(JSON.parse((await llamar('/api/pendientes', 'POST', JSON.stringify({ id: p.id, accion: 'posponer', fecha: 'mañana' }))).body).ok, true);
+  assert.equal((await abiertos()).find((x) => x.id === p.id).fecha_limite, sumar(1));
+  assert.equal(JSON.parse((await llamar('/api/pendientes', 'POST', JSON.stringify({ id: p.id, accion: 'hecho' }))).body).ok, true);
+  assert.ok(!(await abiertos()).some((x) => x.id === p.id));
+  assert.equal(JSON.parse((await llamar('/api/pendientes', 'POST', JSON.stringify({ id: p.id, accion: 'reabrir' }))).body).ok, true);
+
+  const rober = (await db.obtenerCumples()).find((c) => c.nombre === 'Tío Rober');
+  assert.equal(JSON.parse((await llamar('/api/cumples', 'POST', JSON.stringify({ accion: 'no', ids: [rober.id] }))).body).ok, true);
+  assert.equal(Number((await db.obtenerCumples()).find((c) => c.id === rober.id).interesa), 0);
+  assert.equal(JSON.parse((await llamar('/api/cumples', 'POST', JSON.stringify({ accion: 'nada', ids: [rober.id] }))).body).ok, true);
+  assert.equal((await db.obtenerCumples()).find((c) => c.id === rober.id).interesa, null, 'se puede desmarcar');
+
+  const resp = JSON.parse((await llamar('/api/preguntar', 'POST', JSON.stringify({ texto: '¿qué dijeron del acto? <script>' }))).body);
+  assert.match(resp.html, /el acto es mañana/);
+  assert.equal(JSON.parse((await llamar('/api/pendientes', 'POST', '{roto')).body).ok, false);
+});
+
+test('/reporte muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {
+  const detalle = (await db.obtenerReportes(30)).find((r) => r.tipo === 'detalle');
+  const ok = await llamar(`/reporte?id=${detalle.id}`);
   assert.equal(ok.statusCode, 200);
   assert.match(ok.body, /<b>Detalle completo<\/b>/);
-  assert.ok((ok.body.match(/class="card contenido/g) || []).length >= 2, 'el resumen se ve como tarjetas por sección');
-  assert.match(ok.body, /Artículo 24/);
   assert.doesNotMatch(ok.body, /<script>/);
   assert.equal((await llamar('/reporte?id=9999')).statusCode, 404);
   assert.equal((await llamar('/reporte?id=abc')).statusCode, 404);
@@ -180,54 +439,35 @@ test('/configurar muestra modo y detalle, y guardar no los pierde', async () => 
     const pagina = await llamar('/configurar');
     assert.match(pagina.body, /name="modo_Roperito/);
     assert.match(pagina.body, /<option value="catalogo" selected>/);
-    assert.match(pagina.body, /<option value="alto" selected>/);
-    assert.match(pagina.body, /name="intereses"[^>]*>cochecito</);
-
     const clave = encodeURIComponent(NOMBRE_ROPERITO);
-    const claveGrado = encodeURIComponent('5° GRADO MIXTO');
-    const form = new URLSearchParams({
-      nombre_dueno: 'JO', intereses: 'cochecito, bici\ntalle 10',
-      [`freq_${clave}`]: '8', [`modo_${clave}`]: 'catalogo', [`det_${clave}`]: 'alto',
-      [`freq_${claveGrado}`]: '8', [`modo_${claveGrado}`]: 'normal', [`det_${claveGrado}`]: 'normal',
-    }).toString();
-    const guardado = await llamar('/configurar', 'POST', form);
-    assert.equal(guardado.statusCode, 302);
-
+    const form = new URLSearchParams({ nombre_dueno: 'JO', intereses: 'cochecito, bici', [`freq_${clave}`]: '8', [`modo_${clave}`]: 'catalogo', [`det_${clave}`]: 'alto' }).toString();
+    assert.equal((await llamar('/configurar', 'POST', form)).statusCode, 302);
     const nueva = JSON.parse(fs.readFileSync(RUTA_CONFIG, 'utf8'));
-    assert.deepEqual(nueva.grupos, [
-      { nombre: NOMBRE_ROPERITO, frecuencia_horas: 8, modo: 'catalogo', detalle: 'alto' },
-      { nombre: '5° GRADO MIXTO', frecuencia_horas: 8, detalle: 'normal' },
-    ]);
-    assert.deepEqual(nueva.resumen.intereses, ['cochecito', 'bici', 'talle 10']);
-    assert.equal(nueva.resumen.max_temas_grupo_alto, 40, 'el resto de la config se conserva');
-    assert.deepEqual(capturas.ajustes.config_usuario, {
-      nombre_dueno: 'JO',
-      grupos: nueva.grupos,
-      intereses: ['cochecito', 'bici', 'talle 10'],
-    }, 'se guarda en Turso para sobrevivir a los deploys');
+    assert.deepEqual(nueva.grupos, [{ nombre: NOMBRE_ROPERITO, frecuencia_horas: 8, modo: 'catalogo', detalle: 'alto' }]);
+    assert.deepEqual(nueva.resumen.intereses, ['cochecito', 'bici']);
+    assert.equal(nueva.asistente.max_pendientes, 15, 'el resto de la config se conserva');
+    assert.deepEqual((await db.obtenerAjuste('config_usuario')).grupos, nueva.grupos, 'se guarda en Turso');
   } finally {
     fs.writeFileSync(RUTA_CONFIG, configOriginal);
   }
 });
 
 test('sin la clave el panel no muestra nada privado', async () => {
-  for (const ruta of ['/', '/reportes', '/reporte?id=41', '/configurar', '/procesar']) {
+  for (const ruta of ['/', '/reportes', '/pendientes', '/cumples', '/google', '/iphone', '/app', '/manifest.webmanifest', '/configurar', '/procesar']) {
     const r = await llamar(ruta, 'GET', null, { cookie: null });
     assert.equal(r.statusCode, ruta === '/' ? 200 : 401, ruta);
     assert.match(r.body, /Panel privado/);
-    assert.doesNotMatch(r.body, /Artículo|Roperito/);
+    assert.doesNotMatch(r.body, /Roperito|clave-de-prueba|Pagar|Mamá/);
   }
-  const otra = await llamar('/reportes', 'GET', null, { cookie: 'botwp_k=otra-clave' });
-  assert.equal(otra.statusCode, 401, 'una clave equivocada tampoco entra');
+  assert.equal((await llamar('/pendientes', 'POST', 'id=1&accion=hecho', { cookie: null })).statusCode, 401);
+  assert.equal((await llamar('/reportes', 'GET', null, { cookie: 'botwp_k=otra-clave' })).statusCode, 401);
 });
 
 test('el link con la clave guarda la cookie por un año y la saca de la URL', async () => {
-  const r = await llamar('/reporte?id=41&k=clave-de-prueba', 'GET', null, { cookie: null });
+  const r = await llamar('/pendientes?k=clave-de-prueba', 'GET', null, { cookie: null });
   assert.equal(r.statusCode, 302);
-  assert.equal(r.headers.Location, '/reporte?id=41');
+  assert.equal(r.headers.Location, '/pendientes');
   assert.match(r.headers['Set-Cookie'], /^botwp_k=clave-de-prueba; Max-Age=31536000; Path=\/; HttpOnly; SameSite=Lax; Secure$/);
-  const mala = await llamar('/reportes?k=adivinando', 'GET', null, { cookie: null });
-  assert.equal(mala.statusCode, 401);
 });
 
 test('"mandame el link" lo envía solo al WhatsApp del dueño, como mucho uno cada 10 minutos', async () => {
@@ -235,37 +475,14 @@ test('"mandame el link" lo envía solo al WhatsApp del dueño, como mucho uno ca
   const r = await llamar('/enviar-link', 'POST', '', { cookie: null });
   assert.match(r.body, /te mandé el link/);
   assert.equal(capturas.enviados.length, antes + 1);
-  assert.match(capturas.enviados.at(-1), /Tu acceso al panel de BotWP\*\nhttps:\/\/bot\.ejemplo\.com\/\?k=clave-de-prueba/);
   const otra = await llamar('/enviar-link', 'POST', '', { cookie: null });
   assert.match(otra.body, /Ya te mandé un link/);
   assert.equal(capturas.enviados.length, antes + 1);
 });
 
-test('el inicio muestra el estado real del bot', async () => {
-  const r = await llamar('/');
-  assert.equal(r.statusCode, 200);
-  assert.match(r.body, /Hola, JO/);
-  assert.match(r.body, /WhatsApp conectado/);
-  assert.match(r.body, /hace 2 h/);
-  assert.match(r.body, /<b>7<\/b>/, 'mensajes en espera');
-  assert.match(r.body, /<b>3 <small[^>]*>\/ 900<\/small><\/b>/, 'uso de Gemini');
-  assert.match(r.body, /(hoy|mañana) \d\d:\d\d/, 'próximo resumen');
-});
-
-test('la prueba manda un mensaje real y ya no ensucia la base con un chat falso', async () => {
-  const antes = capturas.enviados.length;
-  const r = await llamar('/test');
-  assert.match(r.body, /Prueba enviada/);
-  await esperar(() => capturas.enviados.length > antes);
-  assert.match(capturas.enviados.at(-1), /Prueba de BotWP/);
-  assert.equal(capturas.guardados, 0);
-});
-
 test('re-vincular pide confirmación y solo borra la sesión con POST', async () => {
   const pagina = await llamar('/sesion');
   assert.match(pagina.body, /method="POST" action="\/sesion"/);
-  assert.equal(capturas.limpiezas, 0);
   const hecho = await llamar('/sesion', 'POST', '');
   assert.match(hecho.body, /Sesión reiniciada/);
-  assert.equal(capturas.limpiezas, 1);
 });

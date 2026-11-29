@@ -14,7 +14,7 @@
   "dias_historial": 15,
   "max_mensajes_por_batch": 25,
   "resumen": {
-    "horas_digest": ["0 11 * * *", "0 21 * * *"],
+    "horas_digest": ["30 8 * * *", "30 20 * * *"],
     "max_mensajes_por_batch": 25,
     "detalle_defecto": "alto",
     "max_temas_grupo": 5,
@@ -41,6 +41,16 @@
   "gemini": {
     "max_llamadas_dia": 900,
     "min_ms_entre_llamadas": 4500
+  },
+  "notificaciones": {
+    "canal": "ntfy"
+  },
+  "asistente": {
+    "comandos": true,
+    "max_pendientes": 15,
+    "dias_agenda": 7,
+    "dias_cumples": 7,
+    "temas_por_grupo": 3
   },
   "sin_responder": {
     "activado": true,
