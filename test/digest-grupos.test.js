@@ -655,6 +655,21 @@ test('Auditoría de cumpleaños: unifica repetidos y deja elegir cuando los cale
   assert.equal(c4.cumples.filter((x) => /Ortiz ?Restrepo|Ortizrestrepo/.test(x.nombre)).length, 2, 'y quedan los dos');
 });
 
+test('Ocultos en tus chats: solo los de la limpieza automática, y no vuelve a preguntar', async () => {
+  const a1 = await db.guardarCumple({ clave: 'fb:oc1', nombre: 'Oculto Por Limpieza', dia: 5, mes: 5, fuente: 'iphone' });
+  const a2 = await db.guardarCumple({ clave: 'fb:oc2', nombre: 'Oculto Por Mi', dia: 6, mes: 6, fuente: 'iphone' });
+  await db.marcarCumples([a2.id], 0); // lo ocultaste vos
+  await llamar('/api/cumples', 'POST', JSON.stringify({ accion: 'triage' })); // la limpieza oculta a1
+  await db.sugerirCumples([a1.id, a2.id]); // los dos aparecen en tus chats
+  let c = JSON.parse((await llamar('/api/cumples')).body).cumples;
+  assert.equal(c.find((x) => x.id === a1.id).autoOculto, true, 'el de la limpieza se ofrece');
+  assert.equal(c.find((x) => x.id === a2.id).autoOculto, false, 'el que ocultaste vos, no');
+  assert.equal(JSON.parse((await llamar('/api/cumples', 'POST', JSON.stringify({ accion: 'dejar-ocultos', ids: [a1.id] }))).body).ok, true);
+  c = JSON.parse((await llamar('/api/cumples')).body).cumples;
+  assert.equal(c.find((x) => x.id === a1.id).autoOculto, false, '«dejarlos ocultos»: no vuelve a preguntar');
+  assert.equal(c.find((x) => x.id === a1.id).interesa, 0);
+});
+
 test('/reporte muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {
   const detalle = (await db.obtenerReportes(30)).find((r) => r.tipo === 'detalle');
   const ok = await llamar(`/reporte?id=${detalle.id}`);

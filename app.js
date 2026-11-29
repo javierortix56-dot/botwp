@@ -388,7 +388,8 @@ button.link{background:none;border:none;color:var(--primary);font:inherit;font-w
 .selbar .ok{background:var(--ok);color:#fff}.selbar .mal{background:var(--bad-t);color:var(--bad)}.selbar .neu{background:var(--g100);color:var(--fg)}.selbar .est{background:var(--warn-t);color:var(--warn)}
 .aviso-card{border-radius:18px;padding:14px 16px;margin-bottom:12px;font-size:13.5px;line-height:1.45}
 .aviso-card b{display:block;font-size:14.5px;margin-bottom:4px}
-.aviso-card .boton{margin-top:10px;padding:10px 14px;font-size:13px}
+.aviso-card .boton{margin-top:10px;padding:10px 14px;font-size:13px;display:flex;width:fit-content}
+.aviso-card .acciones{display:flex;flex-wrap:wrap;gap:8px}.aviso-card .acciones .boton{margin-top:10px}
 .chatcard{border-radius:20px;padding:14px 16px;margin-bottom:10px}
 .chatcard .cab{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .chatcard .cab .ico{width:32px;height:32px}
@@ -798,7 +799,10 @@ function cliente(ICONOS) {
         <div class="pie"><span>${estado.cMes ? `${MESES[estado.cMes - 1]} · tocá de nuevo para ver todo` : 'Tocá un mes para filtrar'}</span><span>${pct}% revisado</span></div>
       </section>`;
       const sug = todos.filter((c) => c.interesa === null && c.sugerido).length;
-      const ocultosEnChats = todos.filter((c) => c.interesa === 0 && c.sugerido).length;
+      // Solo los que ocultó la limpieza automática y después aparecieron en tus
+      // chats; los que ocultaste vos (o ya revisaste) no se vuelven a ofrecer.
+      const idsOcultosEnChats = todos.filter((c) => c.interesa === 0 && c.sugerido && c.autoOculto).map((c) => c.id);
+      const ocultosEnChats = idsOcultosEnChats.length;
       const sobran = todos.filter((c) => c.interesa === null && !c.sugerido).length;
       const cta = n('sin') ? `<div class="revisar-cta glass" data-revisar><div class="pila"><i></i><i></i><i>🎂</i></div><div class="txt"><b>Revisar de a uno</b><small>${sug ? `Primero los ${sug} que están en tus chats. ` : ''}Deslizá → avisar, ← ocultar. ${n('sin')} en la pila.</small></div><span class="ir">Empezar</span></div>` : '';
       const limpiar = n('sin') > 15 && sobran > 10 ? `<button class="limpiar" data-triage="${sobran}">${ic('x')} O de un saque: ocultar los ${sobran} que no están en tus chats</button>` : '';
@@ -830,7 +834,7 @@ function cliente(ICONOS) {
       const cuerpo = grupos.length
         ? grupos.map((g) => { const s = g.l.filter((c) => c.interesa === 1).length; return `<div class="grupo-cab"><b>${esc(titulo(g))}</b><small>${g.l.length}${s ? ` · ⭐ ${s}` : ''}</small></div><div class="tarjeta glass">${g.l.map(filaCumple).join('')}</div>`; }).join('')
         : '<div class="tarjeta glass"><div class="vacio">Nada con ese filtro.</div></div>';
-      const recuperar = ocultosEnChats ? `<div class="aviso-card glass"><b>⭐ ${plural(ocultosEnChats, 'cumpleaños que ocultaste aparece', 'cumpleaños que ocultaste aparecen')} en tus chats</b>Puede que los hayas ocultado de un saque con la limpieza. Revisalos de a uno: no cambio nada sin que lo decidas.<button class="boton suave" data-revisar-ocultos>${ic('cumples')} Revisarlos</button></div>` : '';
+      const recuperar = ocultosEnChats ? `<div class="aviso-card glass"><b>⭐ ${plural(ocultosEnChats, 'cumpleaños que ocultaste aparece', 'cumpleaños que ocultaste aparecen')} en tus chats</b>Los ocultó la limpieza automática, no vos. Revisalos de a uno o dejalos como están; no te lo vuelvo a preguntar.<div class="acciones"><button class="boton suave" data-revisar-ocultos>${ic('cumples')} Revisarlos</button><button class="boton suave" data-dejar-ocultos="${idsOcultosEnChats.join(',')}">Dejarlos ocultos</button></div></div>` : '';
       const confl = d.conflictos || [];
       const conflictos = confl.length ? `<div class="aviso-card glass"><b>🔎 ${plural(confl.length, 'persona aparece', 'personas aparecen')} con fechas distintas</b>Elegí la fecha correcta y unifico el resto. Si una viene de Contactos o del iPhone, suele ser la buena.
         ${confl.map((c) => `<div class="conf-cumple"><span>${esc(c.nombre)}</span><div class="opts">${c.opciones.map((o) => `<button class="mini" data-elegir="${o.id}" data-otros="${c.ids.join(',')}">${o.dia}/${o.mes} · ${esc(FUENTE[o.fuente] || o.fuente)}</button>`).join('')}<button class="mini neutro" data-distintos="${c.ids.join(',')}">Son personas distintas</button></div></div>`).join('')}</div>` : '';
@@ -1321,7 +1325,12 @@ function cliente(ICONOS) {
       toast(r.ok ? 'Listo: quedan como personas distintas' : 'No se pudo');
       return refrescar();
     }
-    if ('revisarOcultos' in t.dataset) return abrirRevisar((c) => c.interesa === 0 && c.sugerido);
+    if ('revisarOcultos' in t.dataset) return abrirRevisar((c) => c.interesa === 0 && c.sugerido && c.autoOculto);
+    if (t.dataset.dejarOcultos) {
+      const r = await api('cumples', { accion: 'dejar-ocultos', ids: t.dataset.dejarOcultos.split(',').map(Number) }).catch(() => ({}));
+      toast(r.ok ? 'Listo, quedan ocultos' : 'No se pudo');
+      return refrescar();
+    }
     if (t.dataset.confirmar || t.dataset.noconf) {
       ev.stopPropagation();
       const id = Number(t.dataset.confirmar || t.dataset.noconf);

@@ -63,6 +63,7 @@ const {
   sugerirCumples,
   repararNombresChats,
   unificarCumples,
+  confirmarOcultos,
   guardarIdeasCumple,
   confirmarPendiente,
   chatsEnfriando,
@@ -587,7 +588,8 @@ async function detectarCumplesEnChats({ vueltas = config.asistente?.cumples_vuel
 async function sugerirCumplesDeChats() {
   const [chats, contactos, cumples] = await Promise.all([obtenerChatsConRespuestaPropia(365), obtenerContactos(), obtenerCumples()]);
   // También los ocultos: si la persona está en tus chats, se te ofrece de nuevo.
-  const sinMarcar = cumples.filter((c) => !Number(c.sugerido) && Number(c.interesa) !== 1);
+  // Ocultos: solo los que ocultó la limpieza automática (los que ocultaste vos no se vuelven a ofrecer).
+  const sinMarcar = cumples.filter((c) => !Number(c.sugerido) && (c.interesa == null || (Number(c.interesa) === 0 && Number(c.auto_oculto) === 1)));
   const ids = [];
   for (const ch of chats) {
     const nombre = contactos.get(ch.chat_id);
@@ -1363,7 +1365,7 @@ function cumpleParaApp(c, hoy) {
     id: Number(c.id), nombre: c.nombre, dia: Number(c.dia), mes: Number(c.mes), dias: prox.dias,
     cuando: prox.dias === 0 ? 'hoy' : prox.dias === 1 ? 'mañana' : asistente.fechaCorta(prox.iso),
     edad: c.anio && Number(c.anio) > 1900 ? Number(prox.iso.slice(0, 4)) - Number(c.anio) : null,
-    interesa: c.interesa == null ? null : Number(c.interesa), sugerido: Boolean(Number(c.sugerido)), fuente: c.fuente, nota: c.nota || '', ideas: c.ideas || '',
+    interesa: c.interesa == null ? null : Number(c.interesa), sugerido: Boolean(Number(c.sugerido)), fuente: c.fuente, nota: c.nota || '', ideas: c.ideas || '', autoOculto: Boolean(Number(c.auto_oculto)),
   };
 }
 
@@ -1581,6 +1583,10 @@ async function manejarApi(ruta, metodo, req, res, url) {
       if (ids.length < 2) return responderJSON(res, { ok: false, error: 'faltan ids' }, 400);
       const prev = (await obtenerAjuste('cumples_distintos')) || [];
       return responderJSON(res, { ok: await guardarAjuste('cumples_distintos', [...prev, ids].slice(-200)) });
+    }
+    // «Dejalos ocultos»: ya los viste, no se vuelven a ofrecer.
+    if (cuerpo.accion === 'dejar-ocultos') {
+      return responderJSON(res, { ok: await confirmarOcultos((cuerpo.ids || []).slice(0, 1000)) });
     }
     if (cuerpo.accion === 'ideas') {
       return responderJSON(res, { ok: await guardarIdeasCumple(cuerpo.id, cuerpo.texto) });
