@@ -123,7 +123,7 @@ function llamar(url, method = 'GET', cuerpo = null, { cookie = COOKIE, headers =
   req.url = url;
   req.method = method;
   req.headers = { ...(cookie ? { cookie } : {}), ...headers };
-  const res = { statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; }, writeHead(c) { this.statusCode = c; }, end(b) { this.body = b; } };
+  const res = { req, statusCode: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; }, writeHead(c) { this.statusCode = c; }, end(b) { this.body = b; } };
   const hecho = Promise.resolve(capturas.handler(req, res));
   if (cuerpo !== null) setImmediate(() => { req.emit('data', Buffer.from(cuerpo)); req.emit('end'); });
   return hecho.then(() => res);
@@ -610,6 +610,18 @@ test('Te deben respuesta: lo que pediste vos y no te contestaron avisa y se cier
   await msg('seba@s.whatsapp.net', 'Sebastian', 'Sebastian', 'Dale, te los llevo el viernes', 3600);
   await digest();
   assert.ok(!(await abiertos()).some((p) => p.tipo === 'espera' && p.origen === 'Sebastian'), 'cuando contesta, sale de la lista');
+});
+
+test('Respuestas comprimidas con gzip cuando el navegador lo acepta', async () => {
+  const zlib = require('zlib');
+  const r = await llamar('/api/hoy', 'GET', null, { headers: { 'accept-encoding': 'gzip, br' } });
+  assert.equal(r.headers['Content-Encoding'], 'gzip');
+  assert.ok(Array.isArray(JSON.parse(zlib.gunzipSync(r.body).toString()).pendientes));
+  const a = await llamar('/app', 'GET', null, { headers: { 'accept-encoding': 'gzip' } });
+  assert.equal(a.headers['Content-Encoding'], 'gzip');
+  assert.match(zlib.gunzipSync(a.body).toString(), /<main/);
+  const sin = await llamar('/api/hoy');
+  assert.equal(sin.headers['Content-Encoding'], undefined, 'sin accept-encoding va plano');
 });
 
 test('/reporte muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {

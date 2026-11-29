@@ -98,14 +98,14 @@ main{max-width:560px;margin:0 auto;padding:max(2.6rem,env(safe-area-inset-top)) 
 .fila:first-child{border-top:none}
 .fila:active{background:var(--hairline)}
 .fila.sale{opacity:0;transform:translateX(24px)}
-.check{width:26px;height:26px;border-radius:50%;border:2px solid var(--g300);flex:none;display:grid;place-items:center;background:none;cursor:pointer;color:transparent;transition:all .18s;position:relative}
+.check{width:30px;height:30px;border-radius:50%;border:2px solid var(--g300);flex:none;display:grid;place-items:center;background:none;cursor:pointer;color:transparent;transition:all .18s;position:relative}
 .check::after{content:"";position:absolute;inset:-9px}
-.check svg{width:14px;height:14px;stroke-width:3}
+.check svg{width:15px;height:15px;stroke-width:2.8}
 .check.ok{background:var(--ok);border-color:var(--ok);color:#fff;transform:scale(1.08)}
 .check.marca{color:var(--g400);border-width:1.5px}
-.check.marca svg{width:15px;height:15px;stroke-width:2.2}
+.check.marca svg{width:15px;height:15px;stroke-width:2.2;margin:0}
 .ico{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none}
-.ico svg{width:17px;height:17px}
+.ico svg{width:18px;height:18px}
 .t-accion{background:var(--bad-t);color:var(--bad)}.t-pago{background:var(--warn-t);color:var(--warn)}.t-responder{background:var(--info-t);color:var(--info)}.t-espera{background:var(--warn-t);color:var(--warn)}
 .t-mail{background:var(--info-t);color:var(--primary)}.t-recordatorio{background:var(--ok-t);color:var(--ok)}.t-evento{background:var(--g100);color:var(--g600)}
 .cuerpo{flex:1;min-width:0}
@@ -137,7 +137,7 @@ main{max-width:560px;margin:0 auto;padding:max(2.6rem,env(safe-area-inset-top)) 
 .acc .no{background:var(--g100);color:var(--g500)}
 .acc .wa{grid-column:1/-1;background:var(--ok-t);color:var(--ok)}
 .acc .aviso-ok{grid-column:1/-1;display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--warn)}
-.acc .aviso-ok svg{width:13px;height:13px}
+.acc .aviso-ok svg{width:14px;height:14px}
 .cumple-card.hoy .acc .wa{background:rgba(255,255,255,.16);color:#fff}
 
 .html{padding:14px 16px;line-height:1.55;font-size:14px;overflow-wrap:anywhere}
@@ -181,10 +181,10 @@ svg.chart text{font-size:10px;fill:var(--g500);font-family:inherit}
 .boton.ok{background:var(--ok);color:#fff}
 .boton:active{transform:scale(.97)}
 
-.dock{position:fixed;left:0;right:0;margin:0 auto;bottom:max(12px,env(safe-area-inset-bottom));width:calc(100% - 24px);max-width:366px;z-index:40}
+.dock{position:fixed;left:0;right:0;margin:0 auto;bottom:max(12px,env(safe-area-inset-bottom));width:calc(100% - 24px);max-width:366px;z-index:40;transform:translateZ(0);-webkit-backface-visibility:hidden;backface-visibility:hidden}
 .dock .in{border-radius:24px;height:58px;display:flex;align-items:stretch;padding:0 4px}
 .dock a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-decoration:none;color:var(--g400);font-size:10px;font-weight:600;position:relative;transition:color .2s}
-.dock a svg{width:21px;height:21px;transition:transform .25s}
+.dock a svg{width:22px;height:22px;transition:transform .25s}
 .dock a.on{color:var(--primary)}
 .dock a.on::before{content:"";position:absolute;inset:6px 6px;border-radius:18px;background:var(--primary);opacity:.1}
 .dock a.on svg{transform:translateY(-1px) scale(1.06);stroke-width:2.3}
@@ -237,7 +237,7 @@ svg.chart text{font-size:10px;fill:var(--g500);font-family:inherit}
 .limpiar svg{width:14px;height:14px}
 .barra-busca{display:flex;gap:8px;margin-bottom:10px}.barra-busca .buscar{flex:1;margin:0;min-width:0}
 .orden{border-radius:14px;padding:0 12px;font-size:12.5px;font-weight:650;display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--fg);flex:none}
-.orden svg{width:16px;height:16px}
+.orden svg{width:14px;height:14px;stroke-width:2.2}
 .filtros{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 10px;padding:2px 16px}
 .filtros::-webkit-scrollbar{display:none}
 .filtros button{flex:none;border:1px solid var(--hairline);background:var(--glass);border-radius:999px;padding:7px 12px;font-size:12.5px;font-weight:600;color:var(--g600);cursor:pointer;display:inline-flex;gap:5px;align-items:center;transition:background .15s,color .15s}
@@ -288,7 +288,7 @@ svg.chart text{font-size:10px;fill:var(--g500);font-family:inherit}
 .dias::-webkit-scrollbar{display:none}
 .dias button{flex:none;width:52px;border:1px solid var(--hairline);background:var(--glass);border-radius:16px;padding:8px 0 7px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;color:var(--g600)}
 .dias small{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
-.dias b{font-size:18px;line-height:1;height:20px;display:grid;place-items:center}.dias b svg{width:18px;height:18px}
+.dias b{font-size:18px;line-height:1;height:20px;display:grid;place-items:center}.dias b svg{width:16px;height:16px}
 .dias .pts{display:flex;gap:2px;height:5px}.dias .pts i{width:5px;height:5px;border-radius:50%;background:var(--primary)}
 .dias button.hoy small{color:var(--bad)}
 .dias button.on{background:var(--primary);color:#fff;border-color:transparent}.dias button.on small{color:#fff}.dias button.on .pts i{background:#fff}
@@ -300,7 +300,8 @@ svg.chart text{font-size:10px;fill:var(--g500);font-family:inherit}
 .mini svg{width:14px;height:14px}
 
 /* Lectura, citas, ayuda */
-html{touch-action:manipulation}
+html{touch-action:manipulation;overscroll-behavior-y:none}
+body{overscroll-behavior-y:none}
 button,a,.fila,.ev,.tema{touch-action:manipulation}
 .lectura{display:flex;align-items:center;gap:10px;border-radius:16px;padding:9px 10px 9px 14px;margin:0 0 6px;font-size:13px;color:var(--g600)}
 .lectura .t{flex:1;min-width:0}
@@ -312,7 +313,7 @@ button,a,.fila,.ev,.tema{touch-action:manipulation}
 .cita blockquote{margin:8px 0 0;padding:10px 12px;border-left:3px solid var(--primary);background:var(--info-t);border-radius:4px 12px 12px 4px;font-size:14px;line-height:1.45}
 .cita blockquote small{display:block;margin-top:5px;color:var(--g500);font-size:12px}
 .cita .nota{font-size:12.5px;color:var(--g500);margin:8px 0 0}
-.ev .evok{margin-left:auto;align-self:center;width:30px;height:30px}
+.ev .evok{margin-left:auto;align-self:center}
 .ev.sale{opacity:0;transform:translateX(24px);transition:all .25s}
 .tema[data-cita]{cursor:pointer}
 .tema .vercita{color:var(--primary);font-size:12px;font-weight:600;white-space:nowrap}
@@ -321,9 +322,9 @@ button,a,.fila,.ev,.tema{touch-action:manipulation}
 .ayuda-card ul{margin:8px 0;padding-left:0;list-style:none;display:grid;gap:5px}
 .ayuda-card p{margin:6px 0 8px;color:var(--g600)}
 .ayuda-card .lectura{margin-top:10px}
-.fab-tip{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--fg);color:var(--bg);font-size:12px;font-weight:650;padding:6px 10px;border-radius:10px;pointer-events:none;animation:tip 2.4s ease-in-out infinite}
+.fab-tip{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);white-space:nowrap;background:var(--fg);color:var(--bg);font-size:12px;font-weight:650;padding:6px 10px;border-radius:10px;pointer-events:none;transition:opacity .4s}
+.fab-tip.fuera{opacity:0}
 .fab-tip::after{content:"";position:absolute;top:100%;left:50%;margin-left:-5px;border:5px solid transparent;border-top-color:var(--fg)}
-@keyframes tip{50%{transform:translate(-50%,-3px)}}
 
 /* Confirmar planes, regalo, búsqueda */
 .fila.conf .check.si{color:var(--ok);border-color:var(--ok)}.fila.conf .check.no{color:var(--bad)}
@@ -335,6 +336,18 @@ button,a,.fila,.ev,.tema{touch-action:manipulation}
 .lista-busq .ev .hora{width:62px;font-size:12px}
 #resbusq{margin-top:10px}
 textarea.campo{resize:vertical;font:inherit}
+
+/* Íconos: una sola escala (14 en botones de texto, 15 en círculos, 18 en
+   fichas, 20 en el encabezado, 22 en la barra) y trazo más firme en los chicos. */
+.mini svg,.filtros svg,.limpiar svg,.selbar button svg,.cumple-card .acc svg,.acc .aviso-ok svg,.orden svg,.selbox svg{stroke-width:2.2}
+.check,.redondo,.ico{line-height:0}
+.check svg,.ico svg,.redondo svg{display:block;margin:auto}
+/* Nada más ancho que la pantalla: textos largos (links, nombres sin espacios)
+   se cortan en vez de correr la página hacia el costado. */
+html,body{overflow-x:hidden;max-width:100%}
+main{overflow-x:clip}
+.tit,.sub,.tema,.cita blockquote,.titular,.nom{overflow-wrap:anywhere}
+.seg.compacto button{min-width:0;overflow:hidden;text-overflow:ellipsis}
 
 .toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);transform:translate(-50%,16px);opacity:0;z-index:70;border-radius:14px;padding:10px 14px;display:flex;gap:14px;align-items:center;font-size:13.5px;font-weight:550;transition:all .25s;pointer-events:none;background:#1f2328;color:#f3f1ec;box-shadow:var(--shadow-lift);max-width:92vw}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
@@ -443,6 +456,7 @@ function cliente(ICONOS) {
     t.innerHTML = `<span>${esc(texto)}</span>${deshacer ? '<button>Deshacer</button>' : ''}`;
     if (deshacer) t.querySelector('button').onclick = () => { t.classList.remove('on'); deshacer(); };
     t.classList.add('on');
+    $('#fabtip')?.classList.add('fuera');
     clearTimeout(tToast);
     tToast = setTimeout(() => t.classList.remove('on'), 4200);
   }
@@ -898,12 +912,23 @@ function cliente(ICONOS) {
 
   const TITULOS = { hoy: null, pendientes: 'Pendientes', cumples: 'Cumpleaños', analisis: 'Análisis', chats: 'Chats y mails' };
 
+  // Datos de cada vista. «Viejo» = hay que traerlo de nuevo, pero mientras se
+  // sigue mostrando lo que había (nada de esqueletos ni parpadeos).
+  const DATOS = { hoy: 'hoy', pendientes: 'pend', cumples: 'cumples', chats: 'chats', analisis: 'analisis' };
+  const viejo = new Set();
+  const cargando = {};
   async function cargar(v, forzar) {
-    if (v === 'hoy' && (forzar || !estado.hoy)) estado.hoy = await api('hoy');
-    if (v === 'pendientes' && (forzar || !estado.pend)) estado.pend = await api('pendientes');
-    if (v === 'cumples' && (forzar || !estado.cumples)) estado.cumples = await api('cumples');
-    if (v === 'chats' && (forzar || !estado.chats)) estado.chats = await api('chats');
-    if (v === 'analisis' && (forzar || !estado.analisis)) estado.analisis = await api('analisis?dias=' + estado.dias);
+    const k = DATOS[v];
+    if (!k || (!forzar && estado[k] && !viejo.has(v))) return;
+    if (cargando[v]) return cargando[v];
+    cargando[v] = (async () => {
+      try {
+        estado[k] = await api(v === 'analisis' ? 'analisis?dias=' + estado.dias : v);
+        viejo.delete(v);
+        if (v === 'hoy') guardarLocal('cache:hoy', JSON.stringify(estado.hoy));
+      } finally { delete cargando[v]; }
+    })();
+    return cargando[v];
   }
 
   function cabecera() {
@@ -915,10 +940,16 @@ function cliente(ICONOS) {
     return `<header class="top"><div class="logo brand">${esc(iniciales)}</div><div class="centro"><h1>${esc(titulo)}</h1><p>${esc(d?.fecha || '')}</p></div><button class="redondo glass" data-buscar-todo aria-label="Buscar">${ic('buscar')}</button><button class="redondo glass${estado.vista === 'analisis' ? ' on' : ''}" data-v="analisis" aria-label="Análisis">${ic('analisis')}</button><button class="redondo glass" data-ajustes aria-label="Ajustes">${ic('ajustes')}</button></header>`;
   }
 
-  function pintar(animar) {
+  let ultimoHTML = '';
+  function pintar(animar, numeros = animar) {
     const m = $('main');
-    m.innerHTML = cabecera() + `<div class="${animar ? 'vista' : ''}">${(vistas[estado.vista] || vistas.hoy)()}</div>`;
-    if (animar) animarNumeros(m);
+    const cuerpo = cabecera() + (vistas[estado.vista] || vistas.hoy)();
+    // Si nada cambió no se toca la pantalla (evita parpadeos al refrescar).
+    if (cuerpo !== ultimoHTML || animar) {
+      ultimoHTML = cuerpo;
+      m.innerHTML = cabecera() + `<div class="${animar ? 'vista' : ''}">${(vistas[estado.vista] || vistas.hoy)()}</div>`;
+      if (numeros) animarNumeros(m);
+    }
     document.querySelectorAll('.dock a[data-v]').forEach((a) => a.classList.toggle('on', a.dataset.v === estado.vista));
     pintarSel();
     const urg = estado.hoy ? estado.hoy.pendientes.filter((p) => p.nivel === 'vencido' || p.nivel === 'hoy').length : 0;
@@ -948,9 +979,7 @@ function cliente(ICONOS) {
     if (!r.ok) return toast('No se pudo');
     toast(s.tipo === 'p' ? `${que === 'hecho' ? 'Hechos' : 'Descartados'}: ${ids.length}` : `${que === 'si' ? '⭐ Te aviso' : 'Ocultos'}: ${ids.length}`);
     estado.sel = null;
-    invalidar();
-    estado.cumples = null;
-    ir(estado.vista, true);
+    refrescar();
   }
 
   function hojaEvento(el) {
@@ -964,20 +993,31 @@ function cliente(ICONOS) {
       <button class="boton ok full" data-ocultar-ev="${esc(clave)}">${ic('check')} Ya está, sacarlo</button>`}`);
   }
 
+  // Navegar a una vista (o refrescar la actual). Si ya hay datos se muestran al
+  // instante y se actualizan por detrás; la animación de entrada es solo al
+  // cambiar de pestaña, y al refrescar se conserva la posición del scroll.
   async function ir(v, forzar) {
-    estado.vista = vistas[v] ? v : 'hoy';
+    const destino = vistas[v] ? v : 'hoy';
+    const cambio = destino !== estado.vista || !ultimoHTML;
+    estado.vista = destino;
     if (location.hash !== '#' + estado.vista) history.replaceState(null, '', '#' + estado.vista);
-    pintar(false);
-    window.scrollTo(0, 0);
+    const k = DATOS[estado.vista];
+    const habia = Boolean(estado[k]);
+    if (cambio) { pintar(habia, false); window.scrollTo(0, 0); }
+    const y = window.scrollY;
     try {
-      await Promise.all([cargar(estado.vista, forzar), estado.hoy ? null : cargar('hoy')]);
+      await Promise.all([cargar(estado.vista, forzar), estado.hoy && estado.vista !== 'hoy' ? null : cargar('hoy')]);
     } catch (e) {
-      toast('No pude cargar. ¿Hay conexión?');
+      if (!habia) toast('No pude cargar. ¿Hay conexión?');
     }
-    pintar(true);
+    if (estado.vista !== destino) return; // el usuario ya se fue a otra pestaña
+    pintar(!habia, !habia);
+    if (!cambio) window.scrollTo(0, y);
   }
 
-  const invalidar = () => { estado.hoy = estado.pend = estado.analisis = estado.chats = null; };
+  // Marca todo para refrescar sin borrar lo que se ve.
+  const invalidar = () => { Object.keys(DATOS).forEach((v) => viejo.add(v)); };
+  const refrescar = () => { invalidar(); return ir(estado.vista, true); };
 
   function buscarPendiente(id) {
     return [...(estado.hoy?.pendientes || []), ...(estado.pend?.abiertos || []), ...(estado.busqueda?.pendientes || [])].find((p) => p.id === id);
@@ -988,11 +1028,19 @@ function cliente(ICONOS) {
     if (fila && que !== 'posponer') fila.classList.add('sale');
     const r = await api('pendientes', { id, accion: que, ...extra }).catch(() => ({ ok: false }));
     if (!r.ok) { if (fila) fila.classList.remove('sale'); toast(r.error || 'No se pudo'); return; }
-    invalidar();
     if (que === 'hecho' || que === 'descartado') {
-      toast(que === 'hecho' ? 'Hecho ✓' : 'Descartado', async () => { await api('pendientes', { id, accion: 'reabrir' }); invalidar(); ir(estado.vista, true); });
-    } else if (que === 'posponer') toast('Pospuesto para ' + (r.cuando || 'otra fecha'));
-    setTimeout(() => ir(estado.vista, true), que === 'posponer' ? 0 : 260);
+      toast(que === 'hecho' ? 'Hecho ✓' : 'Descartado', async () => { await api('pendientes', { id, accion: 'reabrir' }); refrescar(); });
+      // Se saca de la lista al toque (sin esperar al servidor) y después se refresca.
+      setTimeout(() => {
+        if (estado.hoy) estado.hoy.pendientes = estado.hoy.pendientes.filter((p) => p.id !== id);
+        if (estado.pend) estado.pend.abiertos = estado.pend.abiertos.filter((p) => p.id !== id);
+        pintar(false);
+        refrescar();
+      }, 260);
+      return;
+    }
+    if (que === 'posponer') toast('Pospuesto para ' + (r.cuando || 'otra fecha'));
+    refrescar();
   }
 
   function hojaPendiente(p) {
@@ -1057,8 +1105,8 @@ function cliente(ICONOS) {
     if (!r.ok) return toast('No se pudo');
     for (const l of [estado.cumples?.cumples, estado.hoy?.cumples.sinMarcar, estado.hoy?.cumples.importan]) (l || []).forEach((c) => { if (c.id === id) c.interesa = accionC === 'nada' ? null : valor; });
     toast(accionC === 'si' ? '⭐ Te aviso' : accionC === 'no' ? 'Oculto: no lo muestro más' : 'Sin marcar');
-    if (estado.vista === 'hoy') { const card = el.closest('.cumple-card'); if (card) { card.style.transition = 'opacity .25s,transform .25s'; card.style.opacity = '0'; card.style.transform = 'scale(.9)'; } estado.hoy = null; setTimeout(() => ir('hoy', true), 260); } else pintar(false);
-    estado.analisis = null;
+    viejo.add('analisis');
+    if (estado.vista === 'hoy') { const card = el && el.closest && el.closest('.cumple-card'); if (card) { card.style.transition = 'opacity .25s,transform .25s'; card.style.opacity = '0'; card.style.transform = 'scale(.9)'; } setTimeout(refrescar, 260); } else { viejo.add('hoy'); pintar(false); }
   }
 
   const leerLocal = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
@@ -1113,7 +1161,7 @@ function cliente(ICONOS) {
   }
   function cerrarRevisar() {
     estado.revisar = null;
-    estado.hoy = estado.analisis = null;
+    viejo.add('hoy'); viejo.add('analisis');
     pintarRevisar();
     pintar(false);
   }
@@ -1258,25 +1306,23 @@ function cliente(ICONOS) {
       if (fila) fila.classList.add('sale');
       const r = await api('pendientes', si ? { accion: 'confirmar', id } : { accion: 'descartado', id }).catch(() => ({}));
       if (!r.ok) { if (fila) fila.classList.remove('sale'); return toast('No se pudo'); }
-      toast(si ? 'Agendado ✓' : 'Listo, lo saco', si ? null : async () => { await api('pendientes', { id, accion: 'reabrir' }); invalidar(); ir(estado.vista, true); });
+      toast(si ? 'Agendado ✓' : 'Listo, lo saco', si ? null : async () => { await api('pendientes', { id, accion: 'reabrir' }); refrescar(); });
       invalidar();
-      return setTimeout(() => ir(estado.vista, true), 260);
+      return setTimeout(refrescar, 260);
     }
     if (t.dataset.anotar) {
       const r = await api('pendientes', { accion: 'crear', texto: t.dataset.anotar }).catch(() => ({}));
       toast(r.ok ? 'Anotado' + (r.cuando ? ' para ' + r.cuando : '') : 'No se pudo');
-      invalidar();
-      return ir(estado.vista, true);
+      return refrescar();
     }
     if (t.dataset.frio) { guardarLocal('frio:' + t.dataset.frio, '1'); return pintar(false); }
     if ('analizar' in t.dataset) {
       t.disabled = true;
       toast('Leyendo tus chats… puede tardar un minuto');
       const r = await api('analizar', {}).catch(() => ({}));
-      if (r.enCurso) { toast('Sigo leyendo: actualizo en un rato'); setTimeout(() => { invalidar(); ir(estado.vista, true); }, 30000); }
+      if (r.enCurso) { toast('Sigo leyendo: actualizo en un rato'); setTimeout(() => { refrescar(); }, 30000); }
       else toast(r.ok ? (r.mensajes ? `Listo: leí ${plural(r.mensajes, 'mensaje nuevo', 'mensajes nuevos')}` : 'Listo: no había mensajes nuevos') : 'No pude leer ahora');
-      invalidar();
-      return ir(estado.vista, true);
+      return refrescar();
     }
     if (t.dataset.evok) {
       const clave = t.dataset.evok;
@@ -1284,9 +1330,9 @@ function cliente(ICONOS) {
       if (fila) fila.classList.add('sale');
       const r = await api('agenda', { accion: 'ocultar', clave }).catch(() => ({}));
       if (!r.ok) { if (fila) fila.classList.remove('sale'); return toast('No se pudo'); }
-      toast('Listo, ya no aparece', async () => { await api('agenda', { accion: 'mostrar', clave }); invalidar(); ir(estado.vista, true); });
+      toast('Listo, ya no aparece', async () => { await api('agenda', { accion: 'mostrar', clave }); refrescar(); });
       invalidar();
-      return setTimeout(() => ir(estado.vista, true), 260);
+      return setTimeout(refrescar, 260);
     }
     if (t.dataset.cita !== undefined && t.classList.contains('tema')) {
       const x = estado.citas[Number(t.dataset.cita)];
@@ -1330,19 +1376,16 @@ function cliente(ICONOS) {
       cerrarHoja();
       if (!r.ok) return toast('No se pudo');
       toast('Listo, ya no aparece');
-      invalidar();
-      return ir(estado.vista, true);
+      return refrescar();
     }
     if (t.dataset.triage) {
       if (!confirm(`¿Ocultar ${t.dataset.triage} cumpleaños que no están en tus chats? Los podés recuperar desde «Ocultos».`)) return;
       const r = await api('cumples', { accion: 'triage' }).catch(() => ({}));
       if (!r.ok) return toast('No se pudo');
       toast(`Ocultos: ${r.ocultos}`);
-      estado.cumples = null;
-      estado.hoy = null;
-      return ir('cumples', true);
+      return refrescar();
     }
-    if (t.dataset.filtroch) { estado.filtroCh = t.dataset.filtroch; return pintar(true); }
+    if (t.dataset.filtroch) { estado.filtroCh = t.dataset.filtroch; return pintar(false); }
     if (t.dataset.v) { ev.preventDefault(); return ir(t.dataset.v); }
     if (t.classList.contains('fab')) { guardarLocal('fabVisto', '1'); $('#fabtip')?.remove(); }
     if (t.classList.contains('fab')) return $('#hoja').classList.contains('on') ? cerrarHoja() : hojaAsistente();
@@ -1352,14 +1395,13 @@ function cliente(ICONOS) {
     if (t.dataset.pos) { cerrarHoja(); return accion(idHoja, 'posponer', { fecha: t.dataset.pos }); }
     if ('descartar' in t.dataset) { cerrarHoja(); return accion(idHoja, 'descartado'); }
     if ('hechoHoja' in t.dataset) { cerrarHoja(); return accion(idHoja, 'hecho'); }
-    if (t.dataset.reabrir) { await api('pendientes', { id: Number(t.dataset.reabrir), accion: 'reabrir' }); invalidar(); toast('Reabierto'); return ir(estado.vista, true); }
+    if (t.dataset.reabrir) { await api('pendientes', { id: Number(t.dataset.reabrir), accion: 'reabrir' }); toast('Reabierto'); return refrescar(); }
     if (t.dataset.marca) return marcarCumple(Number(t.closest('[data-c]').dataset.c), t.dataset.marca, t);
-    if (t.dataset.filtrop) { estado.filtroP = t.dataset.filtrop; return pintar(true); }
-    if (t.dataset.filtroc) { estado.filtroC = t.dataset.filtroc; return pintar(true); }
-    if (t.dataset.dias) { estado.dias = Number(t.dataset.dias); estado.analisis = null; return ir('analisis', true); }
+    if (t.dataset.filtrop) { estado.filtroP = t.dataset.filtrop; return pintar(false); }
+    if (t.dataset.filtroc) { estado.filtroC = t.dataset.filtroc; return pintar(false); }
+    if (t.dataset.dias) { estado.dias = Number(t.dataset.dias); return ir('analisis', true); }
     if (t.dataset.modo) { estado.modoAsist = t.dataset.modo; return hojaAsistente(); }
     if (t.dataset.sug) { const i = $('#hoja input[name=t]'); i.value = t.dataset.sug; i.focus(); return; }
-    if ('recargar' in t.dataset) { invalidar(); estado.cumples = null; t.querySelector('svg').animate?.([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 600 }); return ir(estado.vista, true); }
     if ('nada' in t.dataset) { ev.preventDefault(); return; }
     if ('ajustes' in t.dataset) return hojaAjustes();
     if ('nuevoCumple' in t.dataset) return hojaNuevoCumple();
@@ -1399,8 +1441,7 @@ function cliente(ICONOS) {
         if (!r.ok) return toast(r.error || 'No se pudo');
         cerrarHoja();
         toast('Anotado' + (r.cuando ? ' para ' + r.cuando : ''));
-        invalidar();
-        return ir(estado.vista, true);
+        return refrescar();
       }
       estado.chat.push({ de: 'yo', texto }, { de: 'bot', html: '<span style="color:var(--g500)">Pensando…</span>' });
       hojaAsistente();
@@ -1430,15 +1471,21 @@ function cliente(ICONOS) {
       if (!r.ok) return toast(r.error || 'No se pudo');
       cerrarHoja();
       toast('🎂 Agregado');
-      estado.cumples = estado.hoy = estado.analisis = null;
-      return ir('cumples', true);
+      invalidar();
+      return ir('cumples');
     }
   });
 
-  if (leerLocal('fabVisto')) $('#fabtip')?.remove();
+  // El cartelito del + aparece quieto unas pocas veces y se va solo.
+  const vecesTip = Number(leerLocal('fabTip') || 0);
+  if (leerLocal('fabVisto') || vecesTip >= 3) $('#fabtip')?.remove();
+  else { guardarLocal('fabTip', String(vecesTip + 1)); setTimeout(() => $('#fabtip')?.classList.add('fuera'), 6000); }
   window.addEventListener('hashchange', () => ir(location.hash.slice(1)));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !estado.sel && !estado.revisar) { invalidar(); ir(estado.vista, true); } });
-  ir((location.hash || '#hoy').slice(1));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !estado.sel && !estado.revisar) { refrescar(); } });
+  // Arranque instantáneo: lo último que se vio de Hoy se muestra mientras llega
+  // lo nuevo, y después se precargan las otras pestañas para que abran al toque.
+  try { const c = JSON.parse(leerLocal('cache:hoy') || 'null'); if (c && c.pendientes) { estado.hoy = c; viejo.add('hoy'); } } catch {}
+  ir((location.hash || '#hoy').slice(1)).then(() => setTimeout(() => ['hoy', 'pendientes', 'cumples', 'chats'].forEach((v) => cargar(v).catch(() => {})), 1200));
 }
 
 function paginaApp({ nombre = '' } = {}) {

@@ -136,43 +136,6 @@ async function analizarChat(chatNombre, mensajes, opciones = {}) {
   return require('./analisis').analizarConversacion(chatNombre, mensajes, llamarAnalisis, config, false, opciones);
 }
 
-/**
- * Analiza un array de mensajes grupales (de distintos chats).
- * Agrupa por chat_id y llama analizarChat para cada uno.
- * Devuelve { temas: [...], idsProcesados: [...] } consolidado.
- * Mantiene compatibilidad con el uso anterior.
- */
-async function analizarMensajes(mensajes) {
-  if (!mensajes.length) return { temas: [], idsProcesados: [] };
-
-  // Agrupar por chat_id
-  const porChat = new Map();
-  for (const m of mensajes) {
-    const chatId = m.chat_id;
-    if (!porChat.has(chatId)) porChat.set(chatId, []);
-    porChat.get(chatId).push(m);
-  }
-
-  const temas = [];
-  const idsProcesados = [];
-
-  for (const [chatId, chatMensajes] of porChat) {
-    const chatNombre = chatMensajes[0].chat_nombre || chatId;
-    console.log(`[Gemini] Analizando chat "${chatNombre}" (${chatMensajes.length} mensajes)`);
-    try {
-      const resultado = await analizarChat(chatNombre, chatMensajes);
-      // Agregar campo chat a cada tema para compatibilidad con resumenPeriodo
-      resultado.temas.forEach((t) => { if (!t.chat) t.chat = chatNombre; });
-      temas.push(...resultado.temas);
-      idsProcesados.push(...resultado.idsProcesados);
-    } catch (err) {
-      console.error(`[Gemini] Error analizando chat "${chatNombre}":`, err.message);
-    }
-  }
-
-  return { temas, idsProcesados };
-}
-
 // Nombre legible para un chat sin nombre en la agenda: "+54911..." si el id es
 // un número, o un genérico para los ids internos de WhatsApp (@lid).
 function nombreDeJid(jid) {
@@ -500,4 +463,4 @@ AGENDA: ${JSON.stringify(agenda)}`;
   }
 }
 
-module.exports = { parsearJSON, analizarCorreos, detectarCumples, interpretarComando, responderConsulta, nombreDeJid, analizarMensajes, analizarChat, analizarIndividuales, generarTitular, describirImagen, filtrarSinResponder, filtrarEsperandoRespuesta, usoGemini, cargarUsoGuardado, CuotaAgotada };
+module.exports = { parsearJSON, analizarCorreos, detectarCumples, interpretarComando, responderConsulta, nombreDeJid, analizarChat, analizarIndividuales, generarTitular, describirImagen, filtrarSinResponder, filtrarEsperandoRespuesta, usoGemini, cargarUsoGuardado, CuotaAgotada };

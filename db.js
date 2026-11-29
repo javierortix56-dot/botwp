@@ -392,54 +392,6 @@ async function obtenerNombreChatConocido(chatId, excluir = null) {
 }
 
 /**
- * Devuelve mensajes sin procesar de un chat específico, ordenados por timestamp ASC.
- */
-async function obtenerMensajesChatSinProcesar(chatId) {
-  try {
-    const result = await db.execute({
-      sql: `SELECT * FROM mensajes WHERE procesado = 0 AND chat_id = ? ORDER BY timestamp ASC`,
-      args: [chatId],
-    });
-    return result.rows;
-  } catch (err) {
-    console.error(`[DB] Error al leer mensajes sin procesar de ${chatId}:`, err.message);
-    return [];
-  }
-}
-
-/**
- * Lee el ultimo_procesado de chat_seguimiento para la clave dada.
- * Devuelve el integer o 0 si no existe.
- */
-async function obtenerUltimoProcesado(chatNombreKey) {
-  try {
-    const result = await db.execute({
-      sql: `SELECT ultimo_procesado FROM chat_seguimiento WHERE chat_nombre_key = ?`,
-      args: [chatNombreKey],
-    });
-    if (!result.rows[0]) return 0;
-    return result.rows[0].ultimo_procesado || 0;
-  } catch (err) {
-    console.error(`[DB] Error al obtener ultimo_procesado de "${chatNombreKey}":`, err.message);
-    return 0;
-  }
-}
-
-/**
- * Actualiza (o inserta) el ultimo_procesado para la clave dada con el timestamp actual.
- */
-async function actualizarUltimoProcesado(chatNombreKey) {
-  try {
-    await db.execute({
-      sql: `INSERT OR REPLACE INTO chat_seguimiento (chat_nombre_key, ultimo_procesado) VALUES (?, unixepoch())`,
-      args: [chatNombreKey],
-    });
-  } catch (err) {
-    console.error(`[DB] Error al actualizar ultimo_procesado de "${chatNombreKey}":`, err.message);
-  }
-}
-
-/**
  * Guarda o actualiza un contacto (jid → nombre amigable).
  * Solo actualiza si el nuevo nombre no es vacío.
  */
@@ -962,16 +914,6 @@ async function sugerirCumples(ids) {
   }
 }
 
-async function borrarCumple(id) {
-  try {
-    await dbExecute({ sql: `DELETE FROM cumples WHERE id = ?`, args: [Number(id)] }, 'borrar-cumple');
-    return true;
-  } catch (err) {
-    console.error(`[DB] Error borrando cumpleaños:`, err.message);
-    return false;
-  }
-}
-
 /**
  * Mensajes que hablan de cumpleaños, desde `desdeId` (exclusivo), para detectar
  * cumpleaños que JO no tiene agendados. Filtro barato por palabra clave en SQL.
@@ -1367,7 +1309,6 @@ module.exports = {
   obtenerCumples,
   marcarCumples,
   sugerirCumples,
-  borrarCumple,
   obtenerMensajesCumple,
   obtenerChatsConRespuestaPropia,
   guardarCorreos,
@@ -1386,9 +1327,6 @@ module.exports = {
   limpiarAuth,
   obtenerChatsDistintos,
   obtenerNombreChatConocido,
-  obtenerMensajesChatSinProcesar,
-  obtenerUltimoProcesado,
-  actualizarUltimoProcesado,
   guardarContacto,
   obtenerContactos,
   guardarReporte,

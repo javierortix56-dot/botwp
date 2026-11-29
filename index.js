@@ -25,6 +25,7 @@ const path = require('path');
 const cron = require('node-cron');
 const QRCode = require('qrcode');
 const nodeCrypto = require('crypto');
+const zlib = require('zlib');
 const panel = require('./panel');
 const {
   conectar,
@@ -280,14 +281,6 @@ async function adjuntarDetalle(texto, detalle, nMensajes, nTemas) {
   const id = await guardarReporte('detalle', detalle, nMensajes, nTemas);
   if (!id) return texto;
   return `${texto}\n\n🔎 *Todo lo que se habló, chat por chat:*\n${urlPublica()}/reporte?id=${id}`;
-}
-
-// "hace 5 h" / "hace 1 día" / "hace 3 días"
-function haceCuanto(ts) {
-  const horas = Math.floor((Date.now() / 1000 - ts) / 3600);
-  if (horas < 24) return `hace ${Math.max(horas, 1)} h`;
-  const dias = Math.floor(horas / 24);
-  return dias === 1 ? 'hace 1 día' : `hace ${dias} días`;
 }
 
 function recortar(texto, max = 80) {
@@ -1286,11 +1279,34 @@ function aplicarConfigUsuario(cu) {
 // JSON para app.js. Misma cookie que el panel. Las respuestas de texto con
 // formato de WhatsApp van ya convertidas a HTML seguro (htmlDesdeTexto).
 
+// Comprime con gzip si el navegador lo acepta y vale la pena (la app pesa ~150 KB
+// sin comprimir; comprimida baja a una fracción y abre más rápido con datos móviles).
+function enviarCuerpo(res, cuerpo) {
+  const acepta = /\bgzip\b/.test(res.req?.headers?.['accept-encoding'] || '');
+  if (acepta && Buffer.byteLength(cuerpo) > 1024) {
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    return res.end(zlib.gzipSync(cuerpo, { level: 6 }));
+  }
+  res.end(cuerpo);
+}
+
 function responderJSON(res, datos, status = 200) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
-  res.end(JSON.stringify(datos));
+  enviarCuerpo(res, JSON.stringify(datos));
+}
+
+// Resultados que cuestan (recorrer meses de mensajes o pendientes) y cambian
+// poco: se guardan unos minutos en memoria.
+const memoria = new Map();
+async function memo(clave, ms, fn) {
+  const m = memoria.get(clave);
+  if (m && Date.now() - m.ts < ms) return m.valor;
+  const valor = await fn();
+  memoria.set(clave, { ts: Date.now(), valor });
+  return valor;
 }
 
 // Etiqueta corta y nivel de urgencia de una fecha, para la app.
@@ -1368,7 +1384,7 @@ function esMiCumple(c) {
 async function datosHoy() {
   const hoy = asistente.hoyISO();
   const ahora = Math.floor(Date.now() / 1000);
-  const [abiertos, agendaG, cumples, brief, ultimo, paraSemana, ocultos, contactos, lectura, sinLeer, historia, frios] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples(), obtenerAjuste('ultimo_brief'), ultimoReporte('digest'), obtenerPendientesParaAnalisis(ahora - 14 * 86400), obtenerEventosOcultos(), obtenerContactos().catch(() => new Map()), obtenerAjuste('ultimo_analisis'), contarPendientes().catch(() => null), obtenerPendientes({ estado: 'todos', limite: 1500 }), chatsEnfriando().catch(() => [])]);
+  const [abiertos, agendaG, cumples, brief, ultimo, paraSemana, ocultos, contactos, lectura, sinLeer, historia, frios] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples(), obtenerAjuste('ultimo_brief'), ultimoReporte('digest'), obtenerPendientesParaAnalisis(ahora - 14 * 86400), obtenerEventosOcultos(), obtenerContactos().catch(() => new Map()), obtenerAjuste('ultimo_analisis'), contarPendientes().catch(() => null), memo('historia-pendientes', 10 * 60000, () => obtenerPendientes({ estado: 'todos', limite: 1500 })), memo('chats-frios', 10 * 60000, () => chatsEnfriando().catch(() => []))]);
   const semana = analitica.analizarPendientes(paraSemana, { ahora, dias: 7, hoy });
   const agenda = agendaParaApp(abiertos, agendaG, ocultos, hoy, 7);
   const lista = cumples.filter((c) => !esMiCumple(c)).map((c) => cumpleParaApp(c, hoy));
@@ -1597,7 +1613,27 @@ function enviarHTML(res, html, status = 200) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
-  res.end(html);
+  enviarCuerpo(res, html);
+}
+
+// La página de la app no cambia entre pedidos (solo con el nombre): se arma una
+// vez y se comprime una vez.
+let paginaAppCache = null;
+function enviarApp(res) {
+  const nombre = (config.nombre_dueno || '').trim();
+  if (!paginaAppCache || paginaAppCache.nombre !== nombre) {
+    const html = app.paginaApp({ nombre });
+    paginaAppCache = { nombre, html, gz: zlib.gzipSync(Buffer.from(html), { level: 9 }) };
+  }
+  res.statusCode = 200;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  if (/\bgzip\b/.test(res.req?.headers?.['accept-encoding'] || '')) {
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    return res.end(paginaAppCache.gz);
+  }
+  res.end(paginaAppCache.html);
 }
 
 function redirigir(res, destino, cookie) {
@@ -1836,7 +1872,7 @@ function iniciarServidor() {
       }
 
       if (ruta === '/app') {
-        enviarHTML(res, app.paginaApp({ nombre: (config.nombre_dueno || '').trim() }));
+        enviarApp(res);
         return;
       }
 
