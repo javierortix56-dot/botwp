@@ -616,14 +616,20 @@ async function planesDesdeResumenes() {
  * se intenta una vez (ajuste `titulos_intentados`), así no se gasta de más.
  */
 async function acortarTitulosAgenda() {
-  const intentados = new Set((await obtenerAjuste('titulos_intentados')) || []);
-  const largos = (await obtenerPendientes()).filter((p) => p.tipo === 'evento' && p.fuente === 'wa' && String(p.titulo).length > 45 && !intentados.has(Number(p.id))).slice(0, 15);
+  // id → intentos (99 = ya acortado). Un plan que Gemini omite o cuyo guardado
+  // falla se reintenta, hasta 3 veces para no gastar de más.
+  const estado = (await obtenerAjuste('titulos_intentados')) || {};
+  const intentos = Array.isArray(estado) ? Object.fromEntries(estado.map((id) => [id, 99])) : estado;
+  const largos = (await obtenerPendientes()).filter((p) => p.tipo === 'evento' && p.fuente === 'wa' && String(p.titulo).length > 45 && (intentos[p.id] || 0) < 3).slice(0, 15);
   if (!largos.length) return 0;
   const r = await acortarTitulos(largos.map((p) => ({ texto: p.titulo, con: p.origen, mensajes: leerCita(p.cita).map((c) => `${c.de}: ${c.texto}`) })));
   if (r === null) return 0; // falló Gemini: se reintenta en la próxima lectura
   let n = 0;
-  for (const x of r) { if (await actualizarTituloPendiente(largos[x.n].id, x.titulo)) n++; }
-  await guardarAjuste('titulos_intentados', [...intentados, ...largos.map((p) => Number(p.id))].slice(-300));
+  const hechos = new Set();
+  for (const x of r) { if (await actualizarTituloPendiente(largos[x.n].id, x.titulo)) { n++; hechos.add(x.n); } }
+  largos.forEach((p, i) => { intentos[p.id] = hechos.has(i) ? 99 : (intentos[p.id] || 0) + 1; });
+  const recientes = Object.keys(intentos).sort((a, b) => Number(b) - Number(a)).slice(0, 300);
+  await guardarAjuste('titulos_intentados', Object.fromEntries(recientes.map((k) => [k, intentos[k]])));
   if (n) console.log(`[Planes] ${n} título(s) de la agenda acortados`);
   return n;
 }

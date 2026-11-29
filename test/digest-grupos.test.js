@@ -43,7 +43,7 @@ function clienteSqlite() {
 
 const capturas = { ntfy: [], opciones: {}, enviados: [], limpiezas: 0, crons: [], callbacks: null, comandos: [] };
 const item = (n, extra = {}) => ({ tema: `Art ${n}`, resumen: `Artículo ${n}, $${n}.000`, tipo: 'info', estado: 'informativo', relevancia: 2, para_mi: false, de: 'Cintia', ids: [1], clase: 'ofrecimiento', rubro: n % 2 ? 'Ropa' : 'Hogar', pid: null, ...extra });
-const gem = { autorizacionResuelta: false };
+const gem = { autorizacionResuelta: false, omitirTitulos: false };
 const stubs = {
   dotenv: { config() {} },
   'node-cron': { schedule(expr, fn) { capturas.crons.push({ expr, fn }); } },
@@ -86,7 +86,7 @@ const stubs = {
       return { conversaciones: [{ chatId: 'p@s.whatsapp.net', chatNombre: 'Pedro', temas: [{ ...item(1), clase: null, rubro: null, resumen: 'Pregunta si vas el sábado', esperando_respuesta: false }, { ...item(1), tema: 'Asado', clase: null, rubro: null, tipo: 'evento', estado: 'informativo', relevancia: 2, para_mi: false, de: 'JO', titulo: 'Asado con Pedro', resumen: 'JO y Pedro acordaron hacer un asado mañana a la noche', fecha_limite: sumar(1), cita: [{ de: 'JO', ts: ahora() - 600, texto: 'Dale, mañana a la noche hacemos el asado' }] }, { ...item(1), tema: 'Turno ajeno', clase: null, rubro: null, tipo: 'evento', estado: 'informativo', relevancia: 3, para_mi: false, de: 'Pedro', resumen: 'Pedro tiene turno con el dentista el martes', fecha_limite: sumar(2), cita: [{ de: 'Pedro', ts: ahora() - 600, texto: 'Yo el martes tengo turno con el dentista' }] }, { ...item(1), tema: 'Pago ajeno', clase: null, rubro: null, tipo: 'pago', estado: 'informativo', relevancia: 3, para_mi: false, de: 'JO', resumen: 'Pedro paga el alquiler el viernes', fecha_limite: sumar(3), cita: [{ de: 'JO', ts: ahora() - 600, texto: 'Ok' }] }], menores: [{ ...item(2), relevancia: 1, resumen: 'Te saludó' }], cerrados: [] }], idsProcesados: msgs.filter((m) => !m.solo_contexto).map((m) => m.id), errores: 0 };
     },
     generarTitular: async () => 'Hoy vence la autorización.',
-    acortarTitulos: async (items) => items.map((x, n) => ({ n, titulo: /Alquiler largo/.test(x.texto) ? 'Alquiler con Marta' : x.texto.slice(0, 20) })),
+    acortarTitulos: async (items) => gem.omitirTitulos ? [] : items.map((x, n) => ({ n, titulo: /Alquiler largo/.test(x.texto) ? 'Alquiler con Marta' : x.texto.slice(0, 20) })),
     filtrarEsperandoRespuesta: async (chats) => chats.filter((c) => /perfumes/.test(c.mensajes.at(-1).cuerpo)).map((c) => ({ chatId: c.chatId, que_pedi: 'Le pediste que te traiga dos perfumes Clinique' })),
     filtrarSinResponder: async (chats) => chats.filter((c) => c.chatId === 'p@s.whatsapp.net').map((c) => ({ chatId: c.chatId, que_piden: 'Pregunta si vas el sábado' })),
     analizarCorreos: async (correos) => correos.map((c) => (/Visa/.test(c.asunto) ? { id: c.gmail_id, clase: 'vencimiento', titulo: 'Pagar resumen Visa $185.000', fecha_limite: sumar(3) } : { id: c.gmail_id, clase: 'descartar', titulo: c.asunto, fecha_limite: null })),
@@ -673,7 +673,7 @@ test('Ocultos en tus chats: solo los de la limpieza automática, y no vuelve a p
 });
 
 test('Chats: el plan de un chat individual va a la agenda; lo vivo primero; cerrar temas; mails automáticos fuera', async () => {
-  const asado = (await db.obtenerPendientes({ estado: 'todos' })).find((p) => /asado/i.test(p.titulo));
+  const asado = (await db.obtenerPendientes({ estado: 'todos' })).find((p) => p.origen === 'Pedro' && /asado/i.test(p.titulo));
   assert.ok(asado && asado.tipo === 'evento', 'el asado acordado con Pedro quedó como plan para confirmar');
   assert.equal(asado.titulo, 'Asado con Pedro', 'el título de la agenda es corto, no el resumen entero');
   // Un plan viejo con el resumen entero de título se acorta una sola vez.
@@ -681,6 +681,14 @@ test('Chats: el plan de un chat individual va a la agenda; lo vivo primero; cerr
   await llamar('/api/analizar', 'POST', '{}');
   const corto = (await db.obtenerPendientes()).find((p) => p.id === largo.id);
   assert.equal(corto.titulo, 'Alquiler con Marta', 'los títulos largos ya guardados se acortan');
+  // Si Gemini omite un plan, queda para reintentar (no se descarta para siempre).
+  const omitido = await db.guardarPendiente({ clave: 'res:x:omitido', tipo: 'evento', titulo: 'Plan omitido largo: JO y Luis acordaron juntarse el domingo a la tarde en la plaza', origen: 'Luis', fuente: 'wa', fecha_limite: sumar(5), cita: null });
+  gem.omitirTitulos = true;
+  await llamar('/api/analizar', 'POST', '{}');
+  assert.match((await db.obtenerPendientes()).find((p) => p.id === omitido.id).titulo, /^Plan omitido largo/, 'Gemini lo omitió: sigue largo');
+  gem.omitirTitulos = false;
+  await llamar('/api/analizar', 'POST', '{}');
+  assert.doesNotMatch((await db.obtenerPendientes()).find((p) => p.id === omitido.id).titulo, /juntarse/, 'en la lectura siguiente se reintenta y se acorta');
   const todos = await db.obtenerPendientes({ estado: 'todos' });
   assert.ok(!todos.some((p) => /turno con el dentista/.test(p.titulo)), 'el turno de la otra persona no se agenda');
   assert.ok(!todos.some((p) => /alquiler/.test(p.titulo)), 'un pago ajeno tampoco');
