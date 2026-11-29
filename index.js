@@ -436,10 +436,12 @@ async function sincronizarChat({ chatId, chatNombre, temas = [], menores = [], c
     if (t.estado === 'pendiente' && t.para_mi && ['accion', 'pago'].includes(t.tipo)) tipo = t.tipo;
     else if (t.tipo === 'evento' && fecha && ['pendiente', 'informativo'].includes(t.estado)
       && (t.para_mi || (esGrupo && modo !== 'catalogo' && (t.relevancia || 1) >= 2))) tipo = 'evento';
-    // En un chat individual, un acuerdo con fecha («asado mañana», «nos vemos el
-    // jueves») es un plan tuyo aunque Gemini lo haya dejado como info: entra a
-    // la agenda como «¿va?» y lo confirmás vos.
-    else if (!esGrupo && fecha && fecha.slice(0, 10) >= asistente.hoyISO() && ['pendiente', 'informativo'].includes(t.estado) && (t.relevancia || 1) >= 2) tipo = 'evento';
+    // En un chat individual, un plan acordado con fecha («asado mañana», «nos
+    // vemos el jueves») es tuyo aunque Gemini lo haya dejado como info: entra a
+    // la agenda como «¿va?» y lo confirmás vos. Solo si es un evento y vos
+    // participaste del acuerdo (la cita incluye un mensaje tuyo); un pago o una
+    // cita ajena que mencionó la otra persona no cuenta.
+    else if (!esGrupo && fecha && fecha.slice(0, 10) >= asistente.hoyISO() && ['pendiente', 'informativo'].includes(t.estado) && (t.relevancia || 1) >= 2 && esPlanAcordado(t)) tipo = 'evento';
     if (!tipo) continue;
     const previo = t.pid ? porPid.get(t.pid) : null;
     const r = await guardarPendiente({
@@ -577,6 +579,17 @@ async function sincronizarEsperandoRespuesta() {
  * Planes con fecha que ya estaban en los resúmenes de chats individuales (antes
  * no pasaban a la agenda): entran como «¿va?». Idempotente (clave estable).
  */
+/**
+ * ¿Es un plan que JO acordó? Un evento (o sin tipo, en resúmenes viejos) donde
+ * el mensaje que lo respalda es de JO. Evita agendar fechas ajenas (el pago o el
+ * turno de la otra persona) solo porque la mencionaron.
+ */
+function esPlanAcordado(t) {
+  const yo = (config.nombre_dueno || '').trim() || 'DUEÑO';
+  if (t.tipo != null && t.tipo !== 'evento') return false;
+  return t.de === yo || (Array.isArray(t.cita) && t.cita.some((c) => c && c.de === yo));
+}
+
 async function planesDesdeResumenes() {
   const hoy = asistente.hoyISO();
   let n = 0;
@@ -584,7 +597,7 @@ async function planesDesdeResumenes() {
     if (x.tipo !== 'persona') continue;
     for (const t of x.temas || []) {
       const dia = t.fecha ? String(t.fecha).slice(0, 10) : null;
-      if (!dia || dia < hoy || t.resuelto || t.cerrado || (t.relevancia || 1) < 2) continue;
+      if (!dia || dia < hoy || t.resuelto || t.cerrado || (t.relevancia || 1) < 2 || !esPlanAcordado(t)) continue;
       const r = await guardarPendiente({
         clave: `res:${x.chat_id}:${asistente.normalizarNombre(t.texto).slice(0, 50)}`, tipo: 'evento', titulo: t.texto, origen: x.nombre,
         fuente: 'wa', ref: x.chat_id, fecha_limite: fechaValida(t.fecha), cita: Array.isArray(t.cita) && t.cita.length ? JSON.stringify(t.cita) : null,

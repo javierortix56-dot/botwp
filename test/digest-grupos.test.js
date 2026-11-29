@@ -83,7 +83,7 @@ const stubs = {
     },
     analizarIndividuales: async (msgs, _contactos, opciones) => {
       capturas.opcionesIndividuales = opciones;
-      return { conversaciones: [{ chatId: 'p@s.whatsapp.net', chatNombre: 'Pedro', temas: [{ ...item(1), clase: null, rubro: null, resumen: 'Pregunta si vas el sábado', esperando_respuesta: false }, { ...item(1), tema: 'Asado', clase: null, rubro: null, tipo: 'info', estado: 'informativo', relevancia: 2, para_mi: false, resumen: 'JO y Pedro acordaron hacer un asado mañana a la noche', fecha_limite: sumar(1) }], menores: [{ ...item(2), relevancia: 1, resumen: 'Te saludó' }], cerrados: [] }], idsProcesados: msgs.filter((m) => !m.solo_contexto).map((m) => m.id), errores: 0 };
+      return { conversaciones: [{ chatId: 'p@s.whatsapp.net', chatNombre: 'Pedro', temas: [{ ...item(1), clase: null, rubro: null, resumen: 'Pregunta si vas el sábado', esperando_respuesta: false }, { ...item(1), tema: 'Asado', clase: null, rubro: null, tipo: 'evento', estado: 'informativo', relevancia: 2, para_mi: false, de: 'JO', resumen: 'JO y Pedro acordaron hacer un asado mañana a la noche', fecha_limite: sumar(1), cita: [{ de: 'JO', ts: ahora() - 600, texto: 'Dale, mañana a la noche hacemos el asado' }] }, { ...item(1), tema: 'Turno ajeno', clase: null, rubro: null, tipo: 'evento', estado: 'informativo', relevancia: 3, para_mi: false, de: 'Pedro', resumen: 'Pedro tiene turno con el dentista el martes', fecha_limite: sumar(2), cita: [{ de: 'Pedro', ts: ahora() - 600, texto: 'Yo el martes tengo turno con el dentista' }] }, { ...item(1), tema: 'Pago ajeno', clase: null, rubro: null, tipo: 'pago', estado: 'informativo', relevancia: 3, para_mi: false, de: 'JO', resumen: 'Pedro paga el alquiler el viernes', fecha_limite: sumar(3), cita: [{ de: 'JO', ts: ahora() - 600, texto: 'Ok' }] }], menores: [{ ...item(2), relevancia: 1, resumen: 'Te saludó' }], cerrados: [] }], idsProcesados: msgs.filter((m) => !m.solo_contexto).map((m) => m.id), errores: 0 };
     },
     generarTitular: async () => 'Hoy vence la autorización.',
     filtrarEsperandoRespuesta: async (chats) => chats.filter((c) => /perfumes/.test(c.mensajes.at(-1).cuerpo)).map((c) => ({ chatId: c.chatId, que_pedi: 'Le pediste que te traiga dos perfumes Clinique' })),
@@ -674,6 +674,9 @@ test('Ocultos en tus chats: solo los de la limpieza automática, y no vuelve a p
 test('Chats: el plan de un chat individual va a la agenda; lo vivo primero; cerrar temas; mails automáticos fuera', async () => {
   const asado = (await db.obtenerPendientes({ estado: 'todos' })).find((p) => /asado/i.test(p.titulo));
   assert.ok(asado && asado.tipo === 'evento', 'el asado acordado con Pedro quedó como plan para confirmar');
+  const todos = await db.obtenerPendientes({ estado: 'todos' });
+  assert.ok(!todos.some((p) => /turno con el dentista/.test(p.titulo)), 'el turno de la otra persona no se agenda');
+  assert.ok(!todos.some((p) => /alquiler/.test(p.titulo)), 'un pago ajeno tampoco');
 
   await db.guardarResumenChat({ chatId: 'santi@s.whatsapp.net', nombre: 'Santi', tipo: 'persona', temas: [
     { texto: 'Acordaron picada el viernes a las 20', relevancia: 2, fecha: '2020-01-01 20:00' },
