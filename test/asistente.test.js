@@ -147,3 +147,10 @@ test('misma fecha anual con tolerancia, también entre el 31/12 y el 1/1', () =>
   assert.equal(a.mismaFechaAnual(13, 5, 15, 5, 1), false);
   assert.equal(a.mismaFechaAnual(31, 12, 1, 1, 1), true);
 });
+
+test('mismoAsunto y textoSaludo', () => {
+  assert.equal(a.mismoAsunto('Pagar factura Edenor', 'Edenor vence'), true);
+  assert.equal(a.mismoAsunto('Reunión de padres', 'Reunión de trabajo'), false);
+  assert.equal(a.mismoAsunto('Pagar factura', 'Factura Metrogas'), false);
+  assert.equal(a.textoSaludo('Juan Ignacio (Facebook)'), '¡Feliz cumple, Juan! 🎂 Que pases un día hermoso. Un abrazo grande.');
+});

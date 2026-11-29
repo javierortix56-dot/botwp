@@ -25,11 +25,14 @@ Reemplaza a «resumir todo» como foco del bot. Lo de abajo («Resúmenes centra
 - «Limpiar»: `POST /api/cumples {accion:'triage'}` oculta de un saque los sin marcar que no aparecen en tus chats; los marcados no se tocan.
 
 ## Comandos (chat de JO consigo mismo)
-Rápidos, sin IA: `ayuda`, `pendientes`, `cumples`, `resumen`, `listo 3 5`, `descartar 4`, `posponer 3 viernes|mañana|15/12|en 3 días`, `cumple sí 12`, `cumple no 12`, `cumple Martín 14/3`, `recordame … [fecha] [a las HH]`. El resto lo interpreta Gemini (cerrar, posponer, crear, consulta, cumple). Las consultas usan los mensajes guardados de 30 días que coinciden con la pregunta, más los resúmenes por chat de 3 días y los últimos 15 mails resumidos (Gemini, misma cola `callGemini`). Los recordatorios con hora avisan por WhatsApp y ntfy (cron cada 5 min).
+Rápidos, sin IA: `ayuda`, `pendientes`, `cumples`, `semana`, `resumen`, `listo 3 5`, `descartar 4`, `posponer 3 viernes|mañana|15/12|en 3 días`, `cumple sí 12`, `cumple no 12`, `cumple Martín 14/3`, `recordame … [fecha] [a las HH]`. El resto lo interpreta Gemini (cerrar, posponer, crear, consulta, cumple). Las consultas usan los mensajes guardados de 30 días que coinciden con la pregunta, más los resúmenes por chat de 3 días y los últimos 15 mails resumidos (Gemini, misma cola `callGemini`). Los recordatorios con hora avisan por WhatsApp y ntfy (cron cada 5 min).
 
 ## App y notificaciones
 - `/app` es la interfaz principal: Hoy (titular, pendientes con un toque para cerrar o posponer, agenda de 7 días, cumpleaños, grupos), Pendientes (alta en lenguaje natural: «llamar al electricista el viernes a las 10»), Cumples (filtro sin marcar / ⭐ / ✖, buscador, desmarcar), Preguntar (mismo motor que los comandos de WhatsApp) y Más.
 - Por defecto (`notificaciones.canal: "ntfy"`) el resumen ya no se manda por WhatsApp: llega una push de ntfy con lo de hoy y los 5 pendientes más urgentes, y el toque abre la app. Los recordatorios con hora también van por ntfy. WhatsApp sigue respondiendo comandos («app» devuelve el link).
+- Domingo a la noche (resumen de las 20:30): push «📅 Tu semana» con eventos, vencimientos y cumpleaños marcados de los próximos 7 días, una vez por domingo (ajuste `semana_avisada`). El comando `semana` devuelve lo mismo cuando quieras.
+- Agenda sin duplicados: un mismo asunto el mismo día (palabra significativa en común, `mismoAsunto`) sale una sola vez, y un evento del calendario que repite un pago o acción de Gmail con esa fecha no se muestra (ya está en pendientes).
+- «Saludar» abre WhatsApp con el mensaje armado («¡Feliz cumple, Juan! 🎂…»). En Hoy, si cumple alguien que te importa, los cumpleaños van arriba.
 - Pestaña **Chats** (`/api/chats`): un resumen vivo por grupo y por persona (tabla `resumenes_chat`, hasta 30 temas, se va acumulando en cada análisis) y los mails resumidos con etiqueta Acción/Vence/Evento/Info.
 - Selección múltiple en Pendientes (Hecho/Descartar, `POST /api/pendientes {ids, accion}`) y en Cumples (Avisar/Ocultar).
 - El último resumen guarda titular, grupos e intereses en el ajuste `ultimo_brief`, que la app muestra; lo demás lo lee en vivo de la base.

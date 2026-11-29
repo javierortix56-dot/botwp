@@ -215,6 +215,90 @@ svg.chart text{font-size:10px;fill:var(--g500);font-family:inherit}
 .enviar .boton{width:48px;padding:0}
 .enviar .boton svg{stroke:#fff}
 
+/* Cumpleaños: cinta de meses, mazo, filtros */
+.hero .prox b{display:block;font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.1;margin:8px 0 2px}
+.hero .prox span{font-size:14px;color:rgba(255,255,255,.75)}
+.hero .chips{margin-top:12px}
+.cinta{display:grid;grid-template-columns:repeat(12,1fr);gap:5px;align-items:end;height:70px;margin:14px 0 2px}
+.cinta button{border:none;background:none;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:5px;height:100%;cursor:pointer;color:rgba(255,255,255,.55)}
+.cinta .col{width:100%;display:flex;flex-direction:column-reverse;border-radius:5px;overflow:hidden;background:rgba(255,255,255,.1);transition:transform .2s}
+.cinta .col i{display:block;min-height:0}.cinta .imp{background:#d9b97a}.cinta .sin{background:rgba(255,255,255,.32)}
+.cinta .m{font-size:10.5px;font-weight:700}
+.cinta button.actual .m{color:#fff}
+.cinta button.on .col{box-shadow:0 0 0 2px #fff}.cinta button.on .m{color:#fff}
+.cinta button:active .col{transform:scaleY(.94)}
+.revisar-cta{display:flex;align-items:center;gap:14px;border-radius:20px;padding:14px 14px 14px 16px;margin-bottom:8px;cursor:pointer}
+.revisar-cta .pila{position:relative;width:42px;height:50px;flex:none}
+.revisar-cta .pila i{position:absolute;inset:0;border-radius:10px;background:var(--surface);border:1px solid var(--hairline);box-shadow:var(--shadow-soft);display:grid;place-items:center;font-style:normal;font-size:20px}
+.revisar-cta .pila i:nth-child(1){transform:rotate(-9deg) translateX(-3px)}.revisar-cta .pila i:nth-child(2){transform:rotate(6deg) translateX(3px)}
+.revisar-cta .txt{flex:1;min-width:0}.revisar-cta b{display:block;font-size:15px}.revisar-cta small{display:block;font-size:12.5px;color:var(--g500);line-height:1.35;margin-top:2px}
+.revisar-cta .ir{background:var(--primary);color:#fff;border-radius:12px;padding:9px 12px;font-weight:650;font-size:13px;flex:none}
+.limpiar{display:flex;align-items:center;gap:6px;width:100%;border:none;background:none;color:var(--g500);font-size:12.5px;font-weight:600;padding:4px 6px 12px;cursor:pointer;text-align:left}
+.limpiar svg{width:14px;height:14px}
+.barra-busca{display:flex;gap:8px;margin-bottom:10px}.barra-busca .buscar{flex:1;margin:0;min-width:0}
+.orden{border-radius:14px;padding:0 12px;font-size:12.5px;font-weight:650;display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--fg);flex:none}
+.orden svg{width:16px;height:16px}
+.filtros{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 10px;padding:2px 16px}
+.filtros::-webkit-scrollbar{display:none}
+.filtros button{flex:none;border:1px solid var(--hairline);background:var(--glass);border-radius:999px;padding:7px 12px;font-size:12.5px;font-weight:600;color:var(--g600);cursor:pointer;display:inline-flex;gap:5px;align-items:center;transition:background .15s,color .15s}
+.filtros button b{font-weight:700;opacity:.6}
+.filtros button.on{background:var(--primary);color:#fff;border-color:transparent}.filtros button.on b{opacity:.85}
+.filtros svg{width:14px;height:14px}
+.pista{font-size:12px;color:var(--g500);font-weight:550}
+.grupo-cab{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:baseline;margin:14px -4px 6px;padding:8px 8px 4px;background:linear-gradient(var(--bg) 75%,transparent)}
+.grupo-cab b{font-size:15px;letter-spacing:-.01em}.grupo-cab small{color:var(--g500);font-size:12px;font-weight:600}
+.tile{width:42px;height:44px;border-radius:12px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--info-t);color:var(--primary);line-height:1}
+.tile b{font-size:17px;font-weight:700}.tile small{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-top:2px}
+.tile.imp{background:var(--warn-t);color:var(--warn)}.tile.off{background:var(--g100);color:var(--g400)}.tile.hoy{background:var(--ok);color:#fff}
+.fila.apagada .tit{color:var(--g500)}
+.check.marca.on-si{background:var(--warn);color:#fff;border-color:transparent}.check.marca.on-no{background:var(--g500);color:#fff;border-color:transparent}
+/* Mazo para revisar */
+.revisar{position:fixed;inset:0;z-index:80;background:var(--bg);display:none;flex-direction:column;padding:max(16px,env(safe-area-inset-top)) 18px max(20px,env(safe-area-inset-bottom))}
+.revisar.on{display:flex;animation:entra .25s}
+.revisar>*{width:100%;max-width:480px;margin-left:auto;margin-right:auto}
+.revisar .cab{display:flex;align-items:center;gap:10px}
+.revisar .redondo:disabled{opacity:.35}
+.revisar .prog{flex:1;height:6px;border-radius:99px;background:var(--g200);overflow:hidden}.revisar .prog i{display:block;height:100%;background:var(--ok);transition:width .3s}
+.revisar .cuenta{font-size:12.5px;color:var(--g500);font-weight:650;white-space:nowrap}
+.mazo{flex:1;position:relative;margin:18px auto;min-height:300px;max-height:460px}
+.mailrow .tag{align-self:flex-start;margin-top:2px}
+.carta{position:absolute;inset:0;border-radius:28px;padding:26px 24px 24px;display:flex;flex-direction:column;justify-content:flex-end;touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:var(--shadow-lift);transition:transform .3s cubic-bezier(.2,.8,.2,1),opacity .3s;cursor:grab}
+.carta.atras{transform:scale(.94) translateY(16px);opacity:.75;pointer-events:none}
+.carta .gran{font-size:64px;line-height:1;margin-bottom:auto;align-self:flex-end}
+.seg.compacto button{flex:auto;white-space:nowrap;padding:8px 6px;font-size:12.5px}
+.carta h2{font-size:32px;margin:0 0 8px;letter-spacing:-.02em;line-height:1.08}
+.carta .fecha{font-size:16px;opacity:.8}
+.carta .chips{margin-top:14px}
+.carta.atras .chip{background:var(--g100);color:var(--g600)}
+.carta .sello{position:absolute;top:24px;padding:6px 12px;border-radius:10px;font-weight:800;font-size:17px;letter-spacing:.08em;border:3px solid;opacity:0}
+.carta .sello.si{left:22px;color:#e2c48a;transform:rotate(-10deg)}.carta .sello.no{right:22px;color:#eba996;transform:rotate(10deg)}
+.revisar .botones{display:flex;justify-content:center;gap:24px;align-items:center}
+.revisar .botones button{border:none;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:var(--surface);box-shadow:var(--shadow-lift);transition:transform .15s}
+.revisar .botones button:active{transform:scale(.9)}
+.revisar .b-no,.revisar .b-si{width:66px;height:66px}.revisar .b-salto{width:50px;height:50px;color:var(--g500)}
+.revisar .b-no{color:var(--bad)}.revisar .b-si{color:var(--warn)}
+.revisar .botones svg{width:28px;height:28px;stroke-width:2.3}.revisar .b-salto svg{width:20px;height:20px}
+.revisar .ayuda{text-align:center;font-size:12px;color:var(--g500);margin:14px auto 0}
+.revisar .fin{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:6px}
+.revisar .fin .gran{font-size:64px}.revisar .fin h2{margin:0;font-size:26px}.revisar .fin p{color:var(--g500);margin:0 0 18px}
+/* Pendientes: deslizar y agenda por día */
+.fila.desliza{transition:background .15s}
+.fila.sw-der{background:var(--ok-t)!important;box-shadow:inset 4px 0 var(--ok)}.fila.sw-izq{background:var(--warn-t)!important;box-shadow:inset -4px 0 var(--warn)}
+.dias{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 12px;padding:2px 16px}
+.dias::-webkit-scrollbar{display:none}
+.dias button{flex:none;width:52px;border:1px solid var(--hairline);background:var(--glass);border-radius:16px;padding:8px 0 7px;display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;color:var(--g600)}
+.dias small{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.dias b{font-size:18px;line-height:1;height:20px;display:grid;place-items:center}.dias b svg{width:18px;height:18px}
+.dias .pts{display:flex;gap:2px;height:5px}.dias .pts i{width:5px;height:5px;border-radius:50%;background:var(--primary)}
+.dias button.hoy small{color:var(--bad)}
+.dias button.on{background:var(--primary);color:#fff;border-color:transparent}.dias button.on small{color:#fff}.dias button.on .pts i{background:#fff}
+/* Chats */
+.chatcard .cab .nom{flex:1;min-width:0;display:flex;flex-direction:column}
+.chatcard .cab .nom b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chatcard .cab .nom small{margin:0;font-size:11.5px}
+.mini{border:none;background:var(--info-t);border-radius:10px;padding:6px 9px;font-size:12px;font-weight:650;color:var(--primary);cursor:pointer;display:inline-flex;align-items:center;gap:4px;flex:none}
+.mini svg{width:14px;height:14px}
+
 .toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);transform:translate(-50%,16px);opacity:0;z-index:70;border-radius:14px;padding:10px 14px;display:flex;gap:14px;align-items:center;font-size:13.5px;font-weight:550;transition:all .25s;pointer-events:none;background:#1f2328;color:#f3f1ec;box-shadow:var(--shadow-lift);max-width:92vw}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 body.con-sel .toast{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 136px)}
@@ -286,6 +370,8 @@ const ICONOS = {
   enlace: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
   documento: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/>',
   grupos: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  orden: '<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/>',
+  saltar: '<path d="m5 4 10 8-10 8z"/><path d="M19 5v14"/>',
   deshacer: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
 };
 
@@ -297,7 +383,14 @@ function cliente(ICONOS) {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[n] || ''}</svg>`;
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
-  const estado = { vista: 'hoy', hoy: null, pend: null, cumples: null, analisis: null, dias: 30, filtroP: 'abiertos', filtroC: 'sin', filtroCh: 'todos', chats: null, sel: null, visibles: [], buscar: '', chat: [], modoAsist: 'nuevo' };
+  const estado = { vista: 'hoy', hoy: null, pend: null, cumples: null, analisis: null, dias: 30, filtroP: 'abiertos', filtroC: 'sin', filtroCh: 'todos', chats: null, sel: null, visibles: [], busq: { c: '', p: '', ch: '' }, chat: [], modoAsist: 'nuevo', cOrden: 'fecha', cChip: null, cMes: null, revisar: null, pFuente: 'todas', agDia: null, chOrden: 'recientes', chImp: false, mClase: null };
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const MES_C = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+  const MES3 = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const DIAS_C = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const hoyISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+  const sumarDiasISO = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
   async function api(ruta, datos) {
     const r = await fetch('/api/' + ruta, datos ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) } : {});
@@ -365,8 +458,8 @@ function cliente(ICONOS) {
   }
   const listaP = (l, vacio) => (l.length ? l.map(filaPendiente).join('') : `<div class="vacio"><b>✨</b>${vacio}</div>`);
 
-  function agendaHTML(agenda) {
-    if (!agenda.length) return '<div class="vacio">Nada agendado para los próximos 7 días.</div>';
+  function agendaHTML(agenda, vacio = 'Nada agendado para los próximos 7 días.') {
+    if (!agenda.length) return `<div class="vacio">${vacio}</div>`;
     let html = '';
     let dia = '';
     for (const e of agenda) {
@@ -391,17 +484,16 @@ function cliente(ICONOS) {
   }
 
   function filaCumple(c) {
-    const sub = [c.cuando + (c.edad ? ` · cumple ${c.edad}` : ''), c.sugerido ? '⭐ en tus chats' : FUENTE[c.fuente] || '', c.nota].filter(Boolean).join(' · ');
+    const sub = [c.dias === 0 ? '¡hoy!' : c.dias === 1 ? 'mañana' : c.dias <= 60 ? `en ${c.dias} días` : c.cuando, c.edad ? `cumple ${c.edad}` : '', c.sugerido ? '⭐ en tus chats' : FUENTE[c.fuente] || ''].filter(Boolean).join(' · ');
+    const tile = `<span class="tile ${c.dias === 0 ? 'hoy' : c.interesa === 1 ? 'imp' : c.interesa === 0 ? 'off' : ''}"><b>${c.dia}</b><small>${MES3[c.mes - 1]}</small></span>`;
     if (enSel('c')) {
       const on = estado.sel.ids.has(c.id);
-      return `<div class="fila${on ? ' elegida' : ''}" data-selc="${c.id}">${selbox(on)}<div class="cuerpo"><div class="tit">${esc(c.nombre)}</div><div class="sub">${esc(sub)}</div></div></div>`;
+      return `<div class="fila${on ? ' elegida' : ''}" data-selc="${c.id}">${selbox(on)}${tile}<div class="cuerpo"><div class="tit">${esc(c.nombre)}</div><div class="sub">${esc(sub)}</div></div></div>`;
     }
-    const on = (v) => (c.interesa === v ? ' style="background:var(--primary);color:#fff;border-color:transparent"' : '');
-    return `<div class="fila" data-c="${c.id}" style="cursor:default">
-      <span class="ico ${c.interesa === 1 ? 't-recordatorio' : c.interesa === 0 ? 't-evento' : 't-mail'}">${c.dias === 0 ? '🎉' : ic('cumples')}</span>
+    return `<div class="fila cfila${c.interesa === 0 ? ' apagada' : ''}" data-c="${c.id}" style="cursor:default">${tile}
       <div class="cuerpo"><div class="tit">${esc(c.nombre)}</div><div class="sub">${esc(sub)}</div></div>
-      <button class="check marca" data-marca="si" aria-label="Me importa"${on(1)}>${ic('estrella')}</button>
-      <button class="check marca" data-marca="no" aria-label="No me importa"${on(0)}>${ic('x')}</button>
+      <button class="check marca${c.interesa === 1 ? ' on-si' : ''}" data-marca="si" aria-label="Me importa">${ic('estrella')}</button>
+      <button class="check marca${c.interesa === 0 ? ' on-no' : ''}" data-marca="no" aria-label="No me importa">${ic('x')}</button>
     </div>`;
   }
 
@@ -511,6 +603,10 @@ function cliente(ICONOS) {
       const meta = Math.max(s.cerrados + d.pendientes.length, 1);
       const pct = Math.round((s.cerrados / meta) * 100);
       const cumples = [...d.cumples.importan, ...d.cumples.sinMarcar];
+      // Si hoy cumple alguien que te importa, va primero: es lo único que no se puede dejar para mañana.
+      const cumpleHoy = d.cumples.importan.some((c) => c.dias === 0);
+      const seccionCumples = cumples.length ? `<div class="seccion"><span class="eyebrow">${cumpleHoy ? 'Hoy cumple' : 'Cumpleaños'}</span>${d.cumples.totalSinMarcar ? `<a href="#cumples" data-ir-revisar>Revisar ${d.cumples.totalSinMarcar} →</a>` : '<a href="#cumples">Ver todos</a>'}</div>
+      <div class="carrusel">${d.cumples.importan.map((c) => cumpleCard(c, false)).join('')}${d.cumples.sinMarcar.map((c) => cumpleCard(c, true)).join('')}</div>` : '';
       return `
       <section class="hero brand">
         <div class="eyebrow">Para resolver</div>
@@ -527,14 +623,14 @@ function cliente(ICONOS) {
         <div class="pie"><span>Esta semana cerraste ${s.cerrados}</span><span>${pct}%</span></div>
       </section>
 
+      ${cumpleHoy ? seccionCumples : ''}
       <div class="seccion"><span class="eyebrow">Lo más urgente</span><a href="#pendientes">Ver todo</a></div>
       <div class="tarjeta glass">${listaP(d.pendientes.slice(0, 6), 'Nada pendiente. Disfrutá el día.')}</div>
 
       <div class="seccion"><span class="eyebrow">Próximos 7 días</span></div>
       <div class="tarjeta glass agenda">${agendaHTML(d.agenda)}</div>
 
-      ${cumples.length ? `<div class="seccion"><span class="eyebrow">Cumpleaños</span><a href="#cumples">${d.cumples.totalSinMarcar ? `${d.cumples.totalSinMarcar} para marcar` : 'Ver todos'}</a></div>
-      <div class="carrusel">${d.cumples.importan.map((c) => cumpleCard(c, false)).join('')}${d.cumples.sinMarcar.map((c) => cumpleCard(c, true)).join('')}</div>` : ''}
+      ${cumpleHoy ? '' : seccionCumples}
 
       <div class="seccion"><span class="eyebrow">De qué se habló</span><a href="#chats">Ver chats y mails</a></div>
       ${d.grupos ? `<div class="tarjeta glass html">${d.grupos.replace(/\n/g, '<br>')}</div>` : '<div class="tarjeta glass"><div class="vacio">El resumen de tus grupos aparece después del próximo resumen automático. Mientras, mirá la pestaña Chats.</div></div>'}
@@ -546,18 +642,36 @@ function cliente(ICONOS) {
       const d = estado.pend;
       if (!d) return esqueleto();
       const resolver = d.abiertos.filter((p) => p.tipo !== 'evento');
-      const grupos = [['vencido', 'Vencidos'], ['hoy', 'Hoy'], ['manana', 'Mañana'], ['semana', 'Esta semana'], ['despues', 'Más adelante'], ['sin', 'Sin fecha']];
-      let html = `<div class="seg glass"><button data-filtrop="abiertos" class="${estado.filtroP === 'abiertos' ? 'on' : ''}">Abiertos · ${resolver.length}</button><button data-filtrop="agenda" class="${estado.filtroP === 'agenda' ? 'on' : ''}">Agenda</button><button data-filtrop="cerrados" class="${estado.filtroP === 'cerrados' ? 'on' : ''}">Cerrados</button></div>`;
-      if (estado.filtroP === 'abiertos') {
-        if (resolver.length > 1) html += `<div class="herr"><span class="eyebrow">${plural(resolver.length, 'abierto', 'abiertos')}</span><button class="link" data-sel="p">${enSel('p') ? 'Listo' : 'Seleccionar varios'}</button></div>`;
+      const agenda = d.agenda || [];
+      const f = estado.filtroP;
+      let html = `<div class="seg glass"><button data-filtrop="abiertos" class="${f === 'abiertos' ? 'on' : ''}">Abiertos · ${resolver.length}</button><button data-filtrop="agenda" class="${f === 'agenda' ? 'on' : ''}">Agenda · ${agenda.length}</button><button data-filtrop="cerrados" class="${f === 'cerrados' ? 'on' : ''}">Cerrados</button></div>`;
+      if (f === 'abiertos') {
+        const FUENTES = [['todas', 'Todo'], ['wa', 'WhatsApp'], ['sin_responder', 'Sin responder'], ['gmail', 'Mail'], ['manual', 'Tuyos']];
+        const cnt = (k) => (k === 'todas' ? resolver.length : resolver.filter((p) => p.fuente === k).length);
+        if (FUENTES.filter(([k]) => k !== 'todas' && cnt(k)).length > 1) html += `<div class="filtros">${FUENTES.filter(([k]) => k === 'todas' || cnt(k)).map(([k, t]) => `<button data-pfuente="${k}" class="${estado.pFuente === k ? 'on' : ''}">${t} <b>${cnt(k)}</b></button>`).join('')}</div>`;
+        if (resolver.length > 6) html += `<label class="buscar glass">${ic('buscar')}<input data-buscar="p" placeholder="Buscar en pendientes" value="${esc(estado.busq.p)}"></label>`;
+        const q = norm(estado.busq.p);
+        const lista = resolver.filter((p) => estado.pFuente === 'todas' || p.fuente === estado.pFuente).filter((p) => !q || norm(p.titulo + ' ' + p.origen).includes(q));
+        estado.visiblesP = lista.map((p) => p.id);
+        if (resolver.length > 1) html += `<div class="herr"><span class="pista">${enSel('p') ? 'Tocá para elegir' : '← posponer · deslizá · hecho →'}</span><button class="link" data-sel="p">${enSel('p') ? 'Listo' : 'Seleccionar varios'}</button></div>`;
         if (!resolver.length) html += `<div class="tarjeta glass">${listaP([], 'Nada pendiente. Tocá + para anotar algo.')}</div>`;
+        else if (!lista.length) html += '<div class="tarjeta glass"><div class="vacio">Nada con ese filtro.</div></div>';
+        const grupos = [['vencido', 'Vencidos'], ['hoy', 'Hoy'], ['manana', 'Mañana'], ['semana', 'Esta semana'], ['despues', 'Más adelante'], ['sin', 'Sin fecha']];
         for (const [nivel, titulo] of grupos) {
-          const l = resolver.filter((p) => p.nivel === nivel);
-          if (l.length) html += `<div class="seccion"><span class="eyebrow">${titulo} · ${l.length}</span></div><div class="tarjeta glass">${listaP(l, '')}</div>`;
+          const l = lista.filter((p) => p.nivel === nivel);
+          if (l.length) html += `<div class="grupo-cab"><b>${titulo}</b><small>${l.length}</small></div><div class="tarjeta glass">${listaP(l, '')}</div>`;
         }
-      } else if (estado.filtroP === 'agenda') {
-        const ev = d.abiertos.filter((p) => p.tipo === 'evento');
-        html += `<div class="tarjeta glass">${listaP(ev, 'Sin eventos guardados de WhatsApp o Gmail.')}</div>`;
+      } else if (f === 'agenda') {
+        const hoy = hoyISO();
+        const dias = Array.from({ length: 14 }, (_, i) => sumarDiasISO(hoy, i));
+        const porDia = (iso) => agenda.filter((e) => e.dia === iso).length;
+        html += `<div class="dias"><button data-agdia="" class="${!estado.agDia ? 'on' : ''}"><small>Todo</small><b>${ic('evento')}</b><span class="pts"></span></button>${dias.map((iso, i) => {
+          const n = porDia(iso);
+          const dt = new Date(iso + 'T12:00:00Z');
+          return `<button data-agdia="${iso}" class="${estado.agDia === iso ? 'on' : ''}${i === 0 ? ' hoy' : ''}"><small>${i === 0 ? 'hoy' : DIAS_C[dt.getUTCDay()]}</small><b>${dt.getUTCDate()}</b><span class="pts">${'<i></i>'.repeat(Math.min(n, 3))}</span></button>`;
+        }).join('')}</div>`;
+        const l = estado.agDia ? agenda.filter((e) => e.dia === estado.agDia) : agenda;
+        html += `<div class="tarjeta glass agenda">${agendaHTML(l, estado.agDia ? 'Nada agendado ese día.' : 'Nada agendado para los próximos 30 días.')}</div><p class="pista" style="text-align:center;margin-top:10px">Tocá un evento para sacarlo si ya está resuelto.</p>`;
       } else {
         html += `<div class="tarjeta glass">${d.cerrados.length ? d.cerrados.map((p) => `<div class="fila" style="cursor:default"><span class="ico ${p.estado === 'hecho' ? 't-recordatorio' : 't-evento'}">${ic(p.estado === 'hecho' ? 'check' : 'x')}</span><div class="cuerpo"><div class="tit" style="color:var(--g500);text-decoration:line-through">${esc(p.titulo)}</div><div class="sub">${esc({ hecho: 'Hecho', descartado: 'Descartado', vencido: 'Venció solo', pasado: 'Ya pasó' }[p.estado] || p.estado)}</div></div><button class="check" data-reabrir="${p.id}" aria-label="Reabrir">${ic('deshacer')}</button></div>`).join('') : '<div class="vacio">Todavía no cerraste nada en estos días.</div>'}</div>`;
       }
@@ -567,52 +681,99 @@ function cliente(ICONOS) {
     cumples() {
       const d = estado.cumples;
       if (!d) return esqueleto();
-      const q = estado.buscar.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-      const filtros = { sin: (c) => c.interesa === null, si: (c) => c.interesa === 1, no: (c) => c.interesa === 0 };
-      const n = (k) => d.cumples.filter(filtros[k]).length;
-      let lista = d.cumples.filter(filtros[estado.filtroC]).filter((c) => !q || c.nombre.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q));
-      if (estado.filtroC === 'sin') lista = lista.sort((a, b) => b.sugerido - a.sugerido || a.dias - b.dias);
-      const proximos = d.cumples.filter((c) => c.interesa === 1 && c.dias <= 30).length;
-      const total = d.cumples.length || 1;
+      const todos = d.cumples;
+      const est = { sin: (c) => c.interesa === null, si: (c) => c.interesa === 1, no: (c) => c.interesa === 0, todos: () => true };
+      const n = (k) => todos.filter(est[k]).length;
+      const mesHoy = Number(hoyISO().slice(5, 7));
+      const imp = todos.filter((c) => c.interesa === 1).sort((a, b) => a.dias - b.dias);
+      const prox = imp[0];
+      const total = todos.length || 1;
       const pct = Math.round(((total - n('sin')) / total) * 100);
-      return `
-      <section class="hero brand">
-        <div class="eyebrow">Próximos 30 días</div>
-        <div class="numero">${num(proximos)}<small>${proximos === 1 ? 'cumpleaños' : 'cumpleaños'} que te importan</small></div>
-        <div class="barra"><i style="width:${pct}%"></i></div>
-        <div class="pie"><span>${n('sin')} sin marcar de ${d.cumples.length}</span><span>${pct}% revisado</span></div>
-      </section>
-      <div class="seg glass"><button data-filtroc="sin" class="${estado.filtroC === 'sin' ? 'on' : ''}">Sin marcar · ${n('sin')}</button><button data-filtroc="si" class="${estado.filtroC === 'si' ? 'on' : ''}">Me importan · ${n('si')}</button><button data-filtroc="no" class="${estado.filtroC === 'no' ? 'on' : ''}">Ocultos · ${n('no')}</button></div>
-      ${estado.filtroC === 'sin' && n('sin') > 15 ? (() => {
-        const sobran = d.cumples.filter((c) => c.interesa === null && !c.sugerido).length;
-        return sobran ? `<div class="aviso-card glass"><b>¿Limpiamos la lista de un saque?</b>Tenés ${n('sin')} sin marcar; muchos vienen de Facebook a través del calendario del iPhone. Los que están en tus chats de WhatsApp (⭐) quedan para que decidas vos; el resto (${sobran}) se puede ocultar de una vez. Después los podés recuperar desde «Ocultos».<button class="boton suave" data-triage="${sobran}">${ic('x')} Ocultar ${sobran}</button></div>` : '';
-      })() : ''}
-      <label class="buscar glass">${ic('buscar')}<input data-buscar placeholder="Buscar por nombre" value="${esc(estado.buscar)}"></label>
-      ${lista.length > 1 ? `<div class="herr"><span class="eyebrow">${lista.length} en la lista</span><button class="link" data-sel="c">${enSel('c') ? 'Listo' : 'Seleccionar varios'}</button></div>` : ''}
-      <div class="tarjeta glass">${(estado.visibles = lista.slice(0, 250).map((c) => c.id), lista.length ? lista.slice(0, 250).map(filaCumple).join('') : '<div class="vacio">Nada por acá.</div>')}</div>
-      <button class="boton suave full" style="margin-top:12px" data-nuevo-cumple>${ic('mas')} Agregar un cumpleaños</button>`;
+      // Cinta de 12 meses desde el actual: alto = cantidad, dorado = te importan.
+      const porMes = Array.from({ length: 12 }, (_, i) => {
+        const m = ((mesHoy - 1 + i) % 12) + 1;
+        const l = todos.filter((c) => c.mes === m && c.interesa !== 0);
+        return { m, imp: l.filter((c) => c.interesa === 1).length, sin: l.filter((c) => c.interesa === null).length };
+      });
+      const max = Math.max(1, ...porMes.map((x) => x.imp + x.sin));
+      const cinta = `<div class="cinta">${porMes.map((x) => `<button data-mes="${x.m}" class="${estado.cMes === x.m ? 'on' : ''}${x.m === mesHoy ? ' actual' : ''}" aria-label="${MESES[x.m - 1]}: ${x.imp} te importan, ${x.sin} sin marcar"><span class="col" style="height:${Math.max(4, Math.round(((x.imp + x.sin) / max) * 46))}px"><i class="imp" style="flex:${x.imp}"></i><i class="sin" style="flex:${x.sin}"></i></span><span class="m">${MES_C[x.m - 1]}</span></button>`).join('')}</div>`;
+      const hero = `<section class="hero brand">
+        <div class="eyebrow">${prox ? 'Próximo que te importa' : 'Tus cumpleaños'}</div>
+        ${prox ? `<div class="prox"><b>${esc(prox.nombre)}</b><span>${prox.dias === 0 ? '¡es hoy!' : prox.dias === 1 ? 'mañana' : `${esc(prox.cuando)} · en ${prox.dias} días`}</span></div>` : `<div class="numero">${num(0)}<small>marcados para avisarte</small></div>`}
+        <div class="chips"><span class="chip ambar">⭐ ${n('si')} te importan</span><span class="chip">${n('sin')} sin marcar</span>${imp.filter((c) => c.dias <= 30).length ? `<span class="chip verde">${imp.filter((c) => c.dias <= 30).length} en 30 días</span>` : ''}</div>
+        ${cinta}
+        <div class="pie"><span>${estado.cMes ? `${MESES[estado.cMes - 1]} · tocá de nuevo para ver todo` : 'Tocá un mes para filtrar'}</span><span>${pct}% revisado</span></div>
+      </section>`;
+      const sug = todos.filter((c) => c.interesa === null && c.sugerido).length;
+      const sobran = todos.filter((c) => c.interesa === null && !c.sugerido).length;
+      const cta = n('sin') ? `<div class="revisar-cta glass" data-revisar><div class="pila"><i></i><i></i><i>🎂</i></div><div class="txt"><b>Revisar de a uno</b><small>${sug ? `Primero los ${sug} que están en tus chats. ` : ''}Deslizá → avisar, ← ocultar. ${n('sin')} en la pila.</small></div><span class="ir">Empezar</span></div>` : '';
+      const limpiar = n('sin') > 15 && sobran > 10 ? `<button class="limpiar" data-triage="${sobran}">${ic('x')} O de un saque: ocultar los ${sobran} que no están en tus chats</button>` : '';
+      const seg = `<div class="seg glass compacto"><button data-filtroc="sin" class="${estado.filtroC === 'sin' ? 'on' : ''}">Sin marcar ${n('sin')}</button><button data-filtroc="si" class="${estado.filtroC === 'si' ? 'on' : ''}">⭐ ${n('si')}</button><button data-filtroc="no" class="${estado.filtroC === 'no' ? 'on' : ''}">Ocultos ${n('no')}</button><button data-filtroc="todos" class="${estado.filtroC === 'todos' ? 'on' : ''}">Todos</button></div>`;
+      const CHIPS = [
+        ['chats', '⭐ En tus chats', (c) => c.sugerido],
+        ['30', 'Próximos 30 días', (c) => c.dias <= 30],
+        ['edad', 'Sabés la edad', (c) => c.edad],
+        ['google', 'Contactos', (c) => c.fuente === 'google'],
+        ['iphone', 'iPhone', (c) => c.fuente === 'iphone'],
+        ['wa', 'Vistos en WhatsApp', (c) => c.fuente === 'wa'],
+        ['manual', 'Agregados por vos', (c) => c.fuente === 'manual'],
+      ];
+      const base = todos.filter(est[estado.filtroC]).filter((c) => !estado.cMes || c.mes === estado.cMes);
+      const chips = `<div class="filtros">${CHIPS.map(([k, t, fn]) => [k, t, base.filter(fn).length]).filter((x) => x[2] || estado.cChip === x[0]).map(([k, t, cn]) => `<button data-cchip="${k}" class="${estado.cChip === k ? 'on' : ''}">${t} <b>${cn}</b></button>`).join('')}</div>`;
+      const q = norm(estado.busq.c);
+      const chip = CHIPS.find((x) => x[0] === estado.cChip);
+      let lista = base.filter((c) => !chip || chip[2](c)).filter((c) => !q || norm(c.nombre).includes(q));
+      lista = estado.cOrden === 'az' ? [...lista].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')) : [...lista].sort((a, b) => a.dias - b.dias);
+      const visibles = lista.slice(0, 400);
+      estado.visibles = visibles.map((c) => c.id);
+      const grupos = [];
+      for (const c of visibles) {
+        const k = estado.cOrden === 'az' ? (norm(c.nombre)[0] || '#').toUpperCase() : `${c.mes}${c.mes === mesHoy && c.dias > 31 ? '+' : ''}`;
+        if (!grupos.length || grupos.at(-1).k !== k) grupos.push({ k, l: [] });
+        grupos.at(-1).l.push(c);
+      }
+      const titulo = (g) => (estado.cOrden === 'az' ? g.k : `${MESES[Number(g.k.replace('+', '')) - 1]}${g.k.endsWith('+') ? ' del año que viene' : ''}`);
+      const cuerpo = grupos.length
+        ? grupos.map((g) => { const s = g.l.filter((c) => c.interesa === 1).length; return `<div class="grupo-cab"><b>${esc(titulo(g))}</b><small>${g.l.length}${s ? ` · ⭐ ${s}` : ''}</small></div><div class="tarjeta glass">${g.l.map(filaCumple).join('')}</div>`; }).join('')
+        : '<div class="tarjeta glass"><div class="vacio">Nada con ese filtro.</div></div>';
+      return `${hero}${estado.filtroC === 'sin' ? cta + limpiar : ''}${seg}
+      <div class="barra-busca"><label class="buscar glass">${ic('buscar')}<input data-buscar="c" placeholder="Buscar por nombre" value="${esc(estado.busq.c)}"></label><button class="orden glass" data-orden>${ic('orden')}${estado.cOrden === 'az' ? 'A–Z' : 'Fecha'}</button></div>
+      ${chips}
+      <div class="herr"><span class="pista">${plural(lista.length, 'cumpleaños', 'cumpleaños')}${lista.length > 400 ? ' (muestro 400)' : ''}</span>${lista.length > 1 ? `<button class="link" data-sel="c">${enSel('c') ? 'Listo' : 'Seleccionar varios'}</button>` : ''}</div>
+      ${cuerpo}
+      <button class="boton suave full" style="margin-top:14px" data-nuevo-cumple>${ic('mas')} Agregar un cumpleaños</button>`;
     },
 
     chats() {
       const d = estado.chats;
       if (!d) return esqueleto();
       const f = estado.filtroCh;
+      const q = norm(estado.busq.ch);
       const n = (t) => (t === 'mail' ? d.mails.length : d.chats.filter((c) => (t === 'grupo' ? c.tipo !== 'persona' : c.tipo === 'persona')).length);
-      const seg = `<div class="seg glass"><button data-filtroch="todos" class="${f === 'todos' ? 'on' : ''}">Todo</button><button data-filtroch="grupo" class="${f === 'grupo' ? 'on' : ''}">Grupos · ${n('grupo')}</button><button data-filtroch="persona" class="${f === 'persona' ? 'on' : ''}">Personas · ${n('persona')}</button><button data-filtroch="mail" class="${f === 'mail' ? 'on' : ''}">Mails · ${n('mail')}</button></div>`;
-      const tema = (t) => `<div class="tema r${t.relevancia || 1}"><span class="pt"></span><span>${t.cuando ? `<span class="tag ${esc('semana')}" style="margin-right:6px">${esc(t.cuando)}</span>` : ''}${esc(t.texto)}${t.de ? ` <span class="de">— ${esc(t.de)}</span>` : ''}</span></div>`;
+      const seg = `<div class="seg glass compacto"><button data-filtroch="todos" class="${f === 'todos' ? 'on' : ''}">Todo</button><button data-filtroch="grupo" class="${f === 'grupo' ? 'on' : ''}">Grupos ${n('grupo')}</button><button data-filtroch="persona" class="${f === 'persona' ? 'on' : ''}">Personas ${n('persona')}</button><button data-filtroch="mail" class="${f === 'mail' ? 'on' : ''}">Mails ${n('mail')}</button></div>`;
+      const CLASE = { accion: ['Acción', 'hoy'], vencimiento: ['Vence', 'manana'], evento: ['Evento', 'semana'], info: ['Info', ''], pendiente: ['Sin leer', ''] };
+      const busca = `<div class="barra-busca"><label class="buscar glass">${ic('buscar')}<input data-buscar="ch" placeholder="Buscar un chat o un tema" value="${esc(estado.busq.ch)}"></label>${f !== 'mail' ? `<button class="orden glass" data-chorden>${ic('orden')}${estado.chOrden === 'movidos' ? 'Movidos' : 'Recientes'}</button>` : ''}</div>`;
+      const filtros = f === 'mail'
+        ? `<div class="filtros"><button data-mclase="" class="${!estado.mClase ? 'on' : ''}">Todos <b>${d.mails.length}</b></button>${Object.entries(CLASE).map(([k, v]) => [k, v[0], d.mails.filter((m) => m.clase === k).length]).filter((x) => x[2]).map(([k, t, cn]) => `<button data-mclase="${k}" class="${estado.mClase === k ? 'on' : ''}">${t} <b>${cn}</b></button>`).join('')}</div>`
+        : `<div class="filtros"><button data-chimp class="${estado.chImp ? 'on' : ''}">${ic('chispa')} Solo lo importante</button></div>`;
+      const tema = (t) => `<div class="tema r${t.relevancia || 1}"><span class="pt"></span><span>${t.cuando ? `<span class="tag semana" style="margin-right:6px">${esc(t.cuando)}</span>` : ''}${esc(t.texto)}${t.de ? ` <span class="de">— ${esc(t.de)}</span>` : ''}</span></div>`;
       const card = (c) => {
         const icono = c.tipo === 'persona' ? 'responder' : c.tipo === 'catalogo' ? 'pago' : 'grupos';
-        const visibles = c.temas.slice(0, 5);
-        const resto = c.temas.slice(5);
-        return `<div class="chatcard glass"><div class="cab"><span class="ico ${c.tipo === 'persona' ? 't-responder' : c.tipo === 'catalogo' ? 't-pago' : 't-mail'}">${ic(icono)}</span><b>${esc(c.nombre)}</b><small>${esc(c.hace)}</small></div>
+        const nombreCoincide = q && norm(c.nombre).includes(q);
+        const temas = c.temas.filter((t) => !estado.chImp || (t.relevancia || 1) >= 2).filter((t) => !q || nombreCoincide || norm(t.texto + ' ' + (t.de || '')).includes(q));
+        if (!temas.length) return '';
+        const visibles = temas.slice(0, 4);
+        const resto = temas.slice(4);
+        return `<div class="chatcard glass"><div class="cab"><span class="ico ${c.tipo === 'persona' ? 't-responder' : c.tipo === 'catalogo' ? 't-pago' : 't-mail'}">${ic(icono)}</span><div class="nom"><b>${esc(c.nombre)}</b><small>${plural(c.temas.length, 'tema', 'temas')} · ${esc(c.hace)}</small></div><button class="mini" data-preguntar="${esc(c.nombre)}">${ic('chispa')} Preguntar</button></div>
           ${visibles.map(tema).join('')}${resto.length ? `<details><summary>Ver ${resto.length} más</summary>${resto.map(tema).join('')}</details>` : ''}</div>`;
       };
-      const CLASE = { accion: ['Acción', 'hoy'], vencimiento: ['Vence', 'manana'], evento: ['Evento', 'semana'], info: ['Info', ''], pendiente: ['Sin leer', ''] };
-      const mails = d.mails.length ? `<div class="chatcard glass"><div class="cab"><span class="ico t-mail">${ic('mail')}</span><b>Gmail</b><small>${d.mails.length} en 3 días</small></div>${d.mails.map((m) => `<div class="mailrow"><div class="cuerpo"><div class="tit" style="font-size:13.5px">${esc(m.resumen || m.asunto)}</div><div class="sub">${esc(m.de)} · ${esc(m.hace)}</div></div>${CLASE[m.clase] ? `<span class="tag ${CLASE[m.clase][1]}">${CLASE[m.clase][0]}</span>` : ''}</div>`).join('')}</div>` : '';
-      const chats = d.chats.filter((c) => f === 'todos' || (f === 'grupo' ? c.tipo !== 'persona' : f === 'persona' ? c.tipo === 'persona' : false));
-      let html = seg;
+      const mailsF = d.mails.filter((m) => f !== 'mail' || !estado.mClase || m.clase === estado.mClase).filter((m) => !q || norm(`${m.resumen} ${m.asunto} ${m.de}`).includes(q));
+      const mails = mailsF.length ? `<div class="chatcard glass"><div class="cab"><span class="ico t-mail">${ic('mail')}</span><div class="nom"><b>Gmail</b><small>${plural(mailsF.length, 'mail', 'mails')} de los últimos 3 días</small></div></div>${(f === 'mail' ? mailsF : mailsF.slice(0, 4)).map((m) => `<div class="mailrow"><div class="cuerpo"><div class="tit" style="font-size:13.5px">${esc(m.resumen || m.asunto)}</div><div class="sub">${esc(m.de)} · ${esc(m.hace)}</div></div>${CLASE[m.clase] ? `<span class="tag ${CLASE[m.clase][1]}">${CLASE[m.clase][0]}</span>` : ''}</div>`).join('')}${f !== 'mail' && mailsF.length > 4 ? `<button class="link" style="margin-top:8px" data-filtroch="mail">Ver los ${mailsF.length} mails</button>` : ''}</div>` : '';
+      let chats = d.chats.filter((c) => f === 'todos' || (f === 'grupo' ? c.tipo !== 'persona' : f === 'persona' ? c.tipo === 'persona' : false));
+      if (estado.chOrden === 'movidos') chats = [...chats].sort((a, b) => b.temas.length - a.temas.length);
+      let html = seg + busca + filtros;
       if (f === 'mail' || f === 'todos') html += mails;
-      if (f !== 'mail') html += chats.map(card).join('');
+      if (f !== 'mail') { const cards = chats.map(card).join(''); html += cards || (d.chats.length ? '<div class="tarjeta glass"><div class="vacio">Nada con ese filtro.</div></div>' : ''); }
       if (!d.chats.length && !d.mails.length) html += `<div class="aviso-card glass"><b>Todavía no hay resúmenes</b>Se arman en cada resumen automático (8:30 y 20:30) con lo que se habló en tus grupos, tus chats individuales y tus mails.<button class="boton suave" data-resumen>${ic('chispa')} Armar uno ahora</button></div>`;
       return html;
     },
@@ -825,10 +986,166 @@ function cliente(ICONOS) {
     estado.analisis = null;
   }
 
+  // ── Revisar cumpleaños de a uno (mazo de cartas) ──
+  const cumplePorId = (id) => (estado.cumples?.cumples || []).find((c) => c.id === id);
+  function abrirRevisar() {
+    const cola = (estado.cumples?.cumples || []).filter((c) => c.interesa === null).sort((a, b) => b.sugerido - a.sugerido || a.dias - b.dias).map((c) => c.id);
+    if (!cola.length) return toast('No queda nada para revisar');
+    estado.revisar = { cola, i: 0, si: 0, no: 0, hist: [] };
+    pintarRevisar();
+  }
+  function cerrarRevisar() {
+    estado.revisar = null;
+    estado.hoy = estado.analisis = null;
+    pintarRevisar();
+    pintar(false);
+  }
+  function pintarRevisar() {
+    const r = estado.revisar;
+    const el = $('#revisar');
+    if (!r) { el.classList.remove('on'); el.innerHTML = ''; document.body.style.overflow = ''; return; }
+    document.body.style.overflow = 'hidden';
+    el.classList.add('on');
+    const total = r.cola.length;
+    const cab = `<div class="cab"><button class="redondo glass" data-rev-cerrar aria-label="Cerrar">${ic('x')}</button><div class="prog"><i style="width:${Math.round((r.i / total) * 100)}%"></i></div><span class="cuenta">${Math.min(r.i + 1, total)} de ${total}</span><button class="redondo glass" data-rev-deshacer aria-label="Deshacer"${r.hist.length ? '' : ' disabled'}>${ic('deshacer')}</button></div>`;
+    if (r.i >= total) {
+      el.innerHTML = cab + `<div class="fin"><div class="gran">🎉</div><h2>Pila revisada</h2><p>${r.si} quedaron para que te avise y ${r.no} ocultos. Los podés cambiar cuando quieras desde la lista.</p><button class="boton brand full" data-rev-cerrar>Volver a la lista</button></div>`;
+      return;
+    }
+    const carta = (c, atras) => `<div class="carta ${atras ? 'atras glass' : 'brand'}"${atras ? '' : ' id="carta"'}>${atras ? '' : '<span class="sello si">AVISAR</span><span class="sello no">OCULTAR</span>'}
+      <div class="gran">${c.dias === 0 ? '🎉' : '🎂'}</div><h2>${esc(c.nombre)}</h2>
+      <div class="fecha">${c.dias === 0 ? '¡Hoy!' : c.dias === 1 ? 'Mañana' : `${esc(c.cuando)} · en ${c.dias} días`}${c.edad ? ` · cumple ${c.edad}` : ''}</div>
+      <div class="chips">${c.sugerido ? '<span class="chip ambar">⭐ Está en tus chats</span>' : ''}${FUENTE[c.fuente] ? `<span class="chip">${esc(FUENTE[c.fuente])}</span>` : ''}${c.nota ? `<span class="chip">${esc(c.nota)}</span>` : ''}</div></div>`;
+    const c = cumplePorId(r.cola[r.i]);
+    const sig = cumplePorId(r.cola[r.i + 1]);
+    el.innerHTML = cab + `<div class="mazo">${sig ? carta(sig, true) : ''}${carta(c, false)}</div>
+      <div class="botones"><button class="b-no" data-rev="no" aria-label="Ocultar">${ic('x')}</button><button class="b-salto" data-rev="saltar" aria-label="Saltar">${ic('saltar')}</button><button class="b-si" data-rev="si" aria-label="Avisarme">${ic('estrella')}</button></div>
+      <p class="ayuda">Deslizá → para que te avise · ← para ocultar · ⏭ para decidir después</p>`;
+    armarSwipeCarta();
+  }
+  function decidir(que) {
+    const r = estado.revisar;
+    if (!r || r.i >= r.cola.length || r.ocupado) return;
+    r.ocupado = true;
+    const id = r.cola[r.i];
+    const c = cumplePorId(id);
+    const el = $('#carta');
+    if (el) {
+      el.style.transition = 'transform .26s ease-in,opacity .26s';
+      el.style.transform = que === 'si' ? 'translateX(130%) rotate(16deg)' : que === 'no' ? 'translateX(-130%) rotate(-16deg)' : 'translateY(-40px) scale(.9)';
+      el.style.opacity = '0';
+    }
+    r.hist.push({ id, que, prev: c.interesa });
+    r.i++;
+    if (que !== 'saltar') {
+      r[que]++;
+      c.interesa = que === 'si' ? 1 : 0;
+      api('cumples', { accion: que, ids: [id] }).catch(() => toast('No se pudo guardar'));
+    }
+    setTimeout(() => { r.ocupado = false; pintarRevisar(); }, 230);
+  }
+  function deshacerRevisar() {
+    const r = estado.revisar;
+    const h = r && r.hist.pop();
+    if (!h) return;
+    r.i--;
+    if (h.que !== 'saltar') {
+      r[h.que]--;
+      const c = cumplePorId(h.id);
+      c.interesa = h.prev;
+      api('cumples', { accion: h.prev === 1 ? 'si' : h.prev === 0 ? 'no' : 'nada', ids: [h.id] }).catch(() => {});
+    }
+    pintarRevisar();
+  }
+  function armarSwipeCarta() {
+    const c = $('#carta');
+    if (!c) return;
+    let x0 = null;
+    let dx = 0;
+    const sellos = (v) => { c.querySelector('.sello.si').style.opacity = Math.max(0, Math.min(1, v / 90)); c.querySelector('.sello.no').style.opacity = Math.max(0, Math.min(1, -v / 90)); };
+    c.addEventListener('pointerdown', (e) => { x0 = e.clientX; dx = 0; c.setPointerCapture?.(e.pointerId); c.style.transition = 'none'; });
+    c.addEventListener('pointermove', (e) => { if (x0 == null) return; dx = e.clientX - x0; c.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; sellos(dx); });
+    const fin = () => {
+      if (x0 == null) return;
+      x0 = null;
+      if (dx > 90) return decidir('si');
+      if (dx < -90) return decidir('no');
+      c.style.transition = '';
+      c.style.transform = '';
+      sellos(0);
+    };
+    c.addEventListener('pointerup', fin);
+    c.addEventListener('pointercancel', fin);
+  }
+  document.addEventListener('keydown', (e) => {
+    if (!estado.revisar) return;
+    if (e.key === 'ArrowRight') decidir('si');
+    else if (e.key === 'ArrowLeft') decidir('no');
+    else if (e.key === 'ArrowDown' || e.key === ' ') decidir('saltar');
+    else if (e.key === 'Escape') cerrarRevisar();
+  });
+
+  // ── Deslizar un pendiente: → hecho, ← posponer ──
+  let sw = null;
+  let swHace = 0;
+  document.addEventListener('touchstart', (e) => {
+    const f = e.target.closest('.fila[data-p]');
+    if (!f || estado.sel || e.target.closest('button')) return;
+    sw = { f, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, activo: false };
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!sw) return;
+    const dx = e.touches[0].clientX - sw.x;
+    const dy = e.touches[0].clientY - sw.y;
+    if (!sw.activo) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
+      if (Math.abs(dx) < 10) return;
+      sw.activo = true;
+      sw.f.classList.add('desliza');
+    }
+    sw.dx = dx;
+    sw.f.style.transform = `translateX(${dx}px)`;
+    sw.f.classList.toggle('sw-der', dx > 50);
+    sw.f.classList.toggle('sw-izq', dx < -50);
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (!sw) return;
+    const { f, dx, activo } = sw;
+    sw = null;
+    if (!activo) return;
+    swHace = Date.now();
+    f.classList.remove('desliza', 'sw-der', 'sw-izq');
+    f.style.transform = '';
+    const id = Number(f.dataset.p);
+    if (dx > 90) return accion(id, 'hecho');
+    if (dx < -90) { const p = buscarPendiente(id); if (p) hojaPendiente(p); }
+  });
+
   // ── Eventos ──
   document.addEventListener('click', async (ev) => {
-    const t = ev.target.closest('button,a,.fila[data-p],.fila[data-selp],.fila[data-selc],.ev[data-ev],#velo');
+    const t = ev.target.closest('button,a,.fila[data-p],.fila[data-selp],.fila[data-selc],.ev[data-ev],[data-revisar],#velo');
     if (!t) return;
+    if (Date.now() - swHace < 350) return;
+    if (t.dataset.rev) return decidir(t.dataset.rev);
+    if ('revCerrar' in t.dataset) return cerrarRevisar();
+    if ('revDeshacer' in t.dataset) return deshacerRevisar();
+    if ('revisar' in t.dataset) return abrirRevisar();
+    if ('irRevisar' in t.dataset) { ev.preventDefault(); await ir('cumples'); return abrirRevisar(); }
+    if (t.dataset.mes) { const m = Number(t.dataset.mes); estado.cMes = estado.cMes === m ? null : m; return pintar(false); }
+    if ('orden' in t.dataset) { estado.cOrden = estado.cOrden === 'az' ? 'fecha' : 'az'; return pintar(false); }
+    if (t.dataset.cchip) { estado.cChip = estado.cChip === t.dataset.cchip ? null : t.dataset.cchip; return pintar(false); }
+    if (t.dataset.pfuente) { estado.pFuente = t.dataset.pfuente; return pintar(false); }
+    if (t.dataset.agdia !== undefined) { estado.agDia = t.dataset.agdia || null; return pintar(false); }
+    if ('chorden' in t.dataset) { estado.chOrden = estado.chOrden === 'movidos' ? 'recientes' : 'movidos'; return pintar(false); }
+    if ('chimp' in t.dataset) { estado.chImp = !estado.chImp; return pintar(false); }
+    if (t.dataset.mclase !== undefined) { estado.mClase = t.dataset.mclase || null; return pintar(false); }
+    if (t.dataset.preguntar) {
+      estado.modoAsist = 'preguntar';
+      hojaAsistente();
+      const i = $('#hoja input[name=t]');
+      i.value = `¿Qué se habló en ${t.dataset.preguntar}? ¿Hay algo que tenga que hacer yo?`;
+      return $('#hoja form[data-asist]').requestSubmit();
+    }
     if (t.id === 'velo') return cerrarHoja();
     if (t.dataset.selp || t.dataset.selc) {
       const id = Number(t.dataset.selp || t.dataset.selc);
@@ -837,7 +1154,7 @@ function cliente(ICONOS) {
     }
     if (t.dataset.sel) { estado.sel = enSel(t.dataset.sel) ? null : { tipo: t.dataset.sel, ids: new Set() }; return pintar(false); }
     if ('seltodos' in t.dataset) {
-      const ids = estado.sel.tipo === 'p' ? (estado.pend?.abiertos || []).filter((p) => p.tipo !== 'evento').map((p) => p.id) : estado.visibles;
+      const ids = estado.sel.tipo === 'p' ? estado.visiblesP || [] : estado.visibles;
       estado.sel.ids = estado.sel.ids.size === ids.length ? new Set() : new Set(ids);
       return pintar(false);
     }
@@ -889,10 +1206,11 @@ function cliente(ICONOS) {
 
   document.addEventListener('input', (ev) => {
     if (!('buscar' in ev.target.dataset)) return;
-    estado.buscar = ev.target.value;
+    const k = ev.target.dataset.buscar || 'c';
+    estado.busq[k] = ev.target.value;
     const pos = ev.target.selectionStart;
     pintar(false);
-    const i = $('[data-buscar]');
+    const i = $(`[data-buscar="${k}"]`);
     i.focus();
     i.setSelectionRange(pos, pos);
   });
@@ -935,7 +1253,7 @@ function cliente(ICONOS) {
   });
 
   window.addEventListener('hashchange', () => ir(location.hash.slice(1)));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !estado.sel) { invalidar(); ir(estado.vista, true); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !estado.sel && !estado.revisar) { invalidar(); ir(estado.vista, true); } });
   ir((location.hash || '#hoy').slice(1));
 }
 
@@ -956,6 +1274,7 @@ function paginaApp({ nombre = '' } = {}) {
 <div class="velo" id="velo"></div><div class="hoja" id="hoja" role="dialog" aria-modal="true"></div>
 <div class="toast" id="toast" role="status"></div>
 <div class="selbar glass-strong" id="selbar"></div>
+<div class="revisar" id="revisar" role="dialog" aria-label="Revisar cumpleaños"></div>
 <nav class="dock"><div class="in glass-strong">
 ${dock('hoy', 'hoy', 'Hoy')}
 ${dock('pendientes', 'pendientes', 'Pendientes', '<b id="badge" style="display:none"></b>')}
