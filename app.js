@@ -121,15 +121,24 @@ main{max-width:560px;margin:0 auto;padding:max(2.6rem,env(safe-area-inset-top)) 
 
 .carrusel{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:2px 2px 6px;margin:0 -16px;padding-left:16px;padding-right:16px;scroll-snap-type:x mandatory}
 .carrusel::-webkit-scrollbar{display:none}
-.cumple-card{flex:0 0 150px;scroll-snap-align:start;border-radius:18px;padding:14px;position:relative}
+.cumple-card{flex:0 0 158px;scroll-snap-align:start;border-radius:20px;padding:14px;position:relative;display:flex;flex-direction:column;min-height:206px}
 .cumple-card .emoji{font-size:24px}
-.cumple-card .nom{font-weight:650;font-size:14px;margin-top:6px;line-height:1.25;overflow-wrap:anywhere}
+.cumple-card .nom{font-weight:650;font-size:14.5px;margin-top:8px;line-height:1.25;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cumple-card .fuente{font-size:10.5px;font-weight:650;letter-spacing:.05em;text-transform:uppercase;color:var(--g400);margin-top:6px}
+.cumple-card.hoy .fuente{color:rgba(255,255,255,.6)}
 .cumple-card .cuando{font-size:12px;color:var(--g500);margin-top:2px}
 .cumple-card.hoy{background-image:linear-gradient(135deg,var(--hero-1),var(--hero-3));color:#fff}
 .cumple-card.hoy .cuando{color:rgba(255,255,255,.75)}
-.cumple-card .acc{display:flex;gap:6px;margin-top:10px}
-.cumple-card .acc button{flex:1;height:30px;border-radius:10px;border:1px solid var(--hairline);background:var(--g50);cursor:pointer;display:grid;place-items:center;color:var(--g600)}
-.cumple-card .acc svg{width:15px;height:15px}
+.cumple-card .acc{margin-top:auto;padding-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cumple-card .acc button,.cumple-card .acc a{height:34px;border-radius:11px;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:5px;font:inherit;font-size:12px;font-weight:650;text-decoration:none;transition:transform .15s}
+.cumple-card .acc button:active,.cumple-card .acc a:active{transform:scale(.95)}
+.cumple-card .acc svg{width:14px;height:14px;stroke-width:2.2}
+.acc .si{background:var(--warn-t);color:var(--warn)}
+.acc .no{background:var(--g100);color:var(--g500)}
+.acc .wa{grid-column:1/-1;background:var(--ok-t);color:var(--ok)}
+.acc .aviso-ok{grid-column:1/-1;display:flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--warn)}
+.acc .aviso-ok svg{width:13px;height:13px}
+.cumple-card.hoy .acc .wa{background:rgba(255,255,255,.16);color:#fff}
 
 .html{padding:14px 16px;line-height:1.55;font-size:14px;overflow-wrap:anywhere}
 .html b{font-weight:650}
@@ -208,6 +217,7 @@ svg.chart text{font-size:10px;fill:var(--g500);font-family:inherit}
 
 .toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);transform:translate(-50%,16px);opacity:0;z-index:70;border-radius:14px;padding:10px 14px;display:flex;gap:14px;align-items:center;font-size:13.5px;font-weight:550;transition:all .25s;pointer-events:none;background:#1f2328;color:#f3f1ec;box-shadow:var(--shadow-lift);max-width:92vw}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+body.con-sel .toast{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 136px)}
 .toast button{border:none;background:none;color:#a8c6a0;font-weight:700;cursor:pointer;padding:0}
 @media (prefers-color-scheme:dark){.toast{background:#ece9e2;color:#1f2328}.toast button{color:#4e7d5b}}
 .esqueleto{border-radius:20px;background:var(--g100);position:relative;overflow:hidden;margin-bottom:12px}
@@ -218,6 +228,35 @@ svg.chart text{font-size:10px;fill:var(--g500);font-family:inherit}
 .lista a span{flex:1}
 .lista a small{color:var(--g500);font-weight:500}
 .lista svg.cv{width:16px;height:16px;color:var(--g400)}
+.herr{display:flex;justify-content:space-between;align-items:center;margin:2px 4px 10px;gap:8px}
+button.link{background:none;border:none;color:var(--primary);font:inherit;font-weight:650;font-size:13px;cursor:pointer;padding:4px 0}
+.selbox{width:24px;height:24px;border-radius:8px;border:2px solid var(--g300);flex:none;display:grid;place-items:center;color:transparent;transition:all .15s}
+.selbox svg{width:14px;height:14px;stroke-width:3}
+.selbox.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.fila.elegida{background:var(--info-t)}
+.selbar{position:fixed;left:0;right:0;margin:0 auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 70px);width:calc(100% - 24px);max-width:440px;z-index:45;border-radius:18px;padding:8px;display:none;gap:6px;align-items:center}
+.selbar.on{display:flex;animation:entra .25s cubic-bezier(.2,.8,.2,1)}
+.selbar .n{flex:1;padding-left:8px;font-weight:650;font-size:13px;white-space:nowrap}
+.selbar button{border:none;border-radius:12px;padding:9px 11px;font:inherit;font-weight:650;font-size:12.5px;cursor:pointer;display:flex;align-items:center;gap:4px}
+.selbar button svg{width:14px;height:14px}
+.selbar .ok{background:var(--ok);color:#fff}.selbar .mal{background:var(--bad-t);color:var(--bad)}.selbar .neu{background:var(--g100);color:var(--fg)}.selbar .est{background:var(--warn-t);color:var(--warn)}
+.aviso-card{border-radius:18px;padding:14px 16px;margin-bottom:12px;font-size:13.5px;line-height:1.45}
+.aviso-card b{display:block;font-size:14.5px;margin-bottom:4px}
+.aviso-card .boton{margin-top:10px;padding:10px 14px;font-size:13px}
+.chatcard{border-radius:20px;padding:14px 16px;margin-bottom:10px}
+.chatcard .cab{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.chatcard .cab .ico{width:32px;height:32px}
+.chatcard .cab b{flex:1;min-width:0;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chatcard .cab small{color:var(--g400);font-size:11.5px;flex:none}
+.tema{display:flex;gap:8px;padding:5px 0;font-size:13.5px;line-height:1.45}
+.tema .pt{width:6px;height:6px;border-radius:50%;background:var(--g300);margin-top:7px;flex:none}
+.tema.r3 .pt{background:var(--bad)}.tema.r2 .pt{background:var(--primary)}
+.tema .de{color:var(--g500)}
+.chatcard details summary{list-style:none;cursor:pointer;color:var(--primary);font-weight:650;font-size:13px;padding-top:6px}
+.chatcard details summary::-webkit-details-marker{display:none}
+.mailrow{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--hairline)}
+.mailrow:first-of-type{border-top:none}
+.ev{cursor:pointer}
 .pie-app{text-align:center;color:var(--g400);font-size:12px;margin-top:22px}
 `;
 
@@ -258,7 +297,7 @@ function cliente(ICONOS) {
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ic = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[n] || ''}</svg>`;
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
-  const estado = { vista: 'hoy', hoy: null, pend: null, cumples: null, analisis: null, dias: 30, filtroP: 'abiertos', filtroC: 'sin', buscar: '', chat: [], modoAsist: 'nuevo' };
+  const estado = { vista: 'hoy', hoy: null, pend: null, cumples: null, analisis: null, dias: 30, filtroP: 'abiertos', filtroC: 'sin', filtroCh: 'todos', chats: null, sel: null, visibles: [], buscar: '', chat: [], modoAsist: 'nuevo' };
 
   async function api(ruta, datos) {
     const r = await fetch('/api/' + ruta, datos ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) } : {});
@@ -308,7 +347,16 @@ function cliente(ICONOS) {
   }
 
   // ── Piezas ──
+  const enSel = (tipo) => estado.sel && estado.sel.tipo === tipo;
+  const selbox = (on) => `<span class="selbox${on ? ' on' : ''}">${ic('check')}</span>`;
+
   function filaPendiente(p) {
+    if (enSel('p')) {
+      const on = estado.sel.ids.has(p.id);
+      return `<div class="fila${on ? ' elegida' : ''}" data-selp="${p.id}">${selbox(on)}
+      <div class="cuerpo"><div class="tit">${esc(p.titulo)}</div><div class="sub">${esc(p.origen || '')}</div></div>
+      ${p.cuando ? `<span class="tag ${esc(p.nivel)}">${esc(p.cuando)}</span>` : ''}</div>`;
+    }
     return `<div class="fila" data-p="${p.id}">
       <button class="check" data-hecho="${p.id}" aria-label="Marcar como hecho">${ic('check')}</button>
       <div class="cuerpo"><div class="tit">${esc(p.titulo)}</div><div class="sub">${esc(p.origen || '')}</div></div>
@@ -323,23 +371,31 @@ function cliente(ICONOS) {
     let dia = '';
     for (const e of agenda) {
       if (e.dia !== dia) { dia = e.dia; html += `<div class="dia">${esc(e.nivel === 'hoy' ? 'Hoy' : e.nivel === 'manana' ? 'Mañana' : e.diaTexto)}</div>`; }
-      html += `<div class="ev"><div class="hora">${esc(e.hora || 'Todo')}</div><div class="linea"></div><div class="cuerpo"><div class="tit">${esc(e.titulo)}</div>${e.origen ? `<div class="sub">${esc(e.origen)}</div>` : ''}</div></div>`;
+      html += `<div class="ev" data-ev="${esc(e.clave || '')}" data-evt="${esc(e.titulo)}" data-evc="${esc(e.cuando || '')}" data-evo="${esc(e.origen || '')}"><div class="hora">${esc(e.hora || 'Todo')}</div><div class="linea"></div><div class="cuerpo"><div class="tit">${esc(e.titulo)}</div>${e.origen ? `<div class="sub">${esc(e.origen)}</div>` : ''}</div></div>`;
     }
     return html;
   }
 
+  const FUENTE = { google: 'Contactos', iphone: 'iPhone', wa: 'WhatsApp', manual: 'Agregado por vos' };
   function cumpleCard(c, botones) {
     const hoy = c.dias === 0;
+    const fuente = c.sugerido ? '⭐ En tus chats' : FUENTE[c.fuente] || '';
+    const saludar = c.wa ? `<a class="wa" href="${esc(c.wa)}" target="_blank" rel="noopener">${ic('responder')} Saludar</a>` : '';
     return `<div class="cumple-card ${hoy ? 'hoy' : 'glass'}" data-c="${c.id}">
       <div class="emoji">${hoy ? '🎉' : '🎂'}</div>
       <div class="nom">${esc(c.nombre)}</div>
-      <div class="cuando">${esc(hoy ? 'hoy' : c.cuando)}${c.edad ? ` · ${c.edad}` : ''}</div>
-      ${botones ? `<div class="acc"><button data-marca="si" aria-label="Me importa">${ic('estrella')}</button><button data-marca="no" aria-label="No me importa">${ic('x')}</button></div>` : ''}
+      <div class="cuando">${esc(hoy ? 'hoy' : c.cuando)}${c.edad ? ` · cumple ${c.edad}` : ''}</div>
+      ${fuente ? `<div class="fuente">${esc(fuente)}</div>` : ''}
+      <div class="acc">${botones ? `<button class="si" data-marca="si">${ic('estrella')} Avisar</button><button class="no" data-marca="no">${ic('x')} Ocultar</button>` : ''}${saludar || (botones ? '' : `<span class="aviso-ok">${ic('estrella')} Te aviso ese día</span>`)}</div>
     </div>`;
   }
 
   function filaCumple(c) {
-    const sub = [c.cuando + (c.edad ? ` · cumple ${c.edad}` : ''), c.sugerido ? '⭐ en tus chats' : '', c.nota].filter(Boolean).join(' · ');
+    const sub = [c.cuando + (c.edad ? ` · cumple ${c.edad}` : ''), c.sugerido ? '⭐ en tus chats' : FUENTE[c.fuente] || '', c.nota].filter(Boolean).join(' · ');
+    if (enSel('c')) {
+      const on = estado.sel.ids.has(c.id);
+      return `<div class="fila${on ? ' elegida' : ''}" data-selc="${c.id}">${selbox(on)}<div class="cuerpo"><div class="tit">${esc(c.nombre)}</div><div class="sub">${esc(sub)}</div></div></div>`;
+    }
     const on = (v) => (c.interesa === v ? ' style="background:var(--primary);color:#fff;border-color:transparent"' : '');
     return `<div class="fila" data-c="${c.id}" style="cursor:default">
       <span class="ico ${c.interesa === 1 ? 't-recordatorio' : c.interesa === 0 ? 't-evento' : 't-mail'}">${c.dias === 0 ? '🎉' : ic('cumples')}</span>
@@ -480,7 +536,8 @@ function cliente(ICONOS) {
       ${cumples.length ? `<div class="seccion"><span class="eyebrow">Cumpleaños</span><a href="#cumples">${d.cumples.totalSinMarcar ? `${d.cumples.totalSinMarcar} para marcar` : 'Ver todos'}</a></div>
       <div class="carrusel">${d.cumples.importan.map((c) => cumpleCard(c, false)).join('')}${d.cumples.sinMarcar.map((c) => cumpleCard(c, true)).join('')}</div>` : ''}
 
-      ${d.grupos ? `<div class="seccion"><span class="eyebrow">Tus grupos</span>${d.ultimo?.detalle ? `<a href="/reporte?id=${d.ultimo.detalle}">Todo lo que se habló</a>` : ''}</div><div class="tarjeta glass html">${d.grupos.replace(/\n/g, '<br>')}</div>` : ''}
+      <div class="seccion"><span class="eyebrow">De qué se habló</span><a href="#chats">Ver chats y mails</a></div>
+      ${d.grupos ? `<div class="tarjeta glass html">${d.grupos.replace(/\n/g, '<br>')}</div>` : '<div class="tarjeta glass"><div class="vacio">El resumen de tus grupos aparece después del próximo resumen automático. Mientras, mirá la pestaña Chats.</div></div>'}
       ${d.intereses ? `<div class="seccion"><span class="eyebrow">Tus intereses</span></div><div class="tarjeta glass html">${d.intereses.replace(/\n/g, '<br>')}</div>` : ''}
       <p class="pie-app">${d.ultimo ? `Último resumen ${esc(d.ultimo.hace)} · ` : ''}WhatsApp ${esc(d.whatsapp)}</p>`;
     },
@@ -492,6 +549,7 @@ function cliente(ICONOS) {
       const grupos = [['vencido', 'Vencidos'], ['hoy', 'Hoy'], ['manana', 'Mañana'], ['semana', 'Esta semana'], ['despues', 'Más adelante'], ['sin', 'Sin fecha']];
       let html = `<div class="seg glass"><button data-filtrop="abiertos" class="${estado.filtroP === 'abiertos' ? 'on' : ''}">Abiertos · ${resolver.length}</button><button data-filtrop="agenda" class="${estado.filtroP === 'agenda' ? 'on' : ''}">Agenda</button><button data-filtrop="cerrados" class="${estado.filtroP === 'cerrados' ? 'on' : ''}">Cerrados</button></div>`;
       if (estado.filtroP === 'abiertos') {
+        if (resolver.length > 1) html += `<div class="herr"><span class="eyebrow">${plural(resolver.length, 'abierto', 'abiertos')}</span><button class="link" data-sel="p">${enSel('p') ? 'Listo' : 'Seleccionar varios'}</button></div>`;
         if (!resolver.length) html += `<div class="tarjeta glass">${listaP([], 'Nada pendiente. Tocá + para anotar algo.')}</div>`;
         for (const [nivel, titulo] of grupos) {
           const l = resolver.filter((p) => p.nivel === nivel);
@@ -525,9 +583,38 @@ function cliente(ICONOS) {
         <div class="pie"><span>${n('sin')} sin marcar de ${d.cumples.length}</span><span>${pct}% revisado</span></div>
       </section>
       <div class="seg glass"><button data-filtroc="sin" class="${estado.filtroC === 'sin' ? 'on' : ''}">Sin marcar · ${n('sin')}</button><button data-filtroc="si" class="${estado.filtroC === 'si' ? 'on' : ''}">Me importan · ${n('si')}</button><button data-filtroc="no" class="${estado.filtroC === 'no' ? 'on' : ''}">Ocultos · ${n('no')}</button></div>
+      ${estado.filtroC === 'sin' && n('sin') > 15 ? (() => {
+        const sobran = d.cumples.filter((c) => c.interesa === null && !c.sugerido).length;
+        return sobran ? `<div class="aviso-card glass"><b>¿Limpiamos la lista de un saque?</b>Tenés ${n('sin')} sin marcar; muchos vienen de Facebook a través del calendario del iPhone. Los que están en tus chats de WhatsApp (⭐) quedan para que decidas vos; el resto (${sobran}) se puede ocultar de una vez. Después los podés recuperar desde «Ocultos».<button class="boton suave" data-triage="${sobran}">${ic('x')} Ocultar ${sobran}</button></div>` : '';
+      })() : ''}
       <label class="buscar glass">${ic('buscar')}<input data-buscar placeholder="Buscar por nombre" value="${esc(estado.buscar)}"></label>
-      <div class="tarjeta glass">${lista.length ? lista.slice(0, 250).map(filaCumple).join('') : '<div class="vacio">Nada por acá.</div>'}</div>
+      ${lista.length > 1 ? `<div class="herr"><span class="eyebrow">${lista.length} en la lista</span><button class="link" data-sel="c">${enSel('c') ? 'Listo' : 'Seleccionar varios'}</button></div>` : ''}
+      <div class="tarjeta glass">${(estado.visibles = lista.slice(0, 250).map((c) => c.id), lista.length ? lista.slice(0, 250).map(filaCumple).join('') : '<div class="vacio">Nada por acá.</div>')}</div>
       <button class="boton suave full" style="margin-top:12px" data-nuevo-cumple>${ic('mas')} Agregar un cumpleaños</button>`;
+    },
+
+    chats() {
+      const d = estado.chats;
+      if (!d) return esqueleto();
+      const f = estado.filtroCh;
+      const n = (t) => (t === 'mail' ? d.mails.length : d.chats.filter((c) => (t === 'grupo' ? c.tipo !== 'persona' : c.tipo === 'persona')).length);
+      const seg = `<div class="seg glass"><button data-filtroch="todos" class="${f === 'todos' ? 'on' : ''}">Todo</button><button data-filtroch="grupo" class="${f === 'grupo' ? 'on' : ''}">Grupos · ${n('grupo')}</button><button data-filtroch="persona" class="${f === 'persona' ? 'on' : ''}">Personas · ${n('persona')}</button><button data-filtroch="mail" class="${f === 'mail' ? 'on' : ''}">Mails · ${n('mail')}</button></div>`;
+      const tema = (t) => `<div class="tema r${t.relevancia || 1}"><span class="pt"></span><span>${t.cuando ? `<span class="tag ${esc('semana')}" style="margin-right:6px">${esc(t.cuando)}</span>` : ''}${esc(t.texto)}${t.de ? ` <span class="de">— ${esc(t.de)}</span>` : ''}</span></div>`;
+      const card = (c) => {
+        const icono = c.tipo === 'persona' ? 'responder' : c.tipo === 'catalogo' ? 'pago' : 'grupos';
+        const visibles = c.temas.slice(0, 5);
+        const resto = c.temas.slice(5);
+        return `<div class="chatcard glass"><div class="cab"><span class="ico ${c.tipo === 'persona' ? 't-responder' : c.tipo === 'catalogo' ? 't-pago' : 't-mail'}">${ic(icono)}</span><b>${esc(c.nombre)}</b><small>${esc(c.hace)}</small></div>
+          ${visibles.map(tema).join('')}${resto.length ? `<details><summary>Ver ${resto.length} más</summary>${resto.map(tema).join('')}</details>` : ''}</div>`;
+      };
+      const CLASE = { accion: ['Acción', 'hoy'], vencimiento: ['Vence', 'manana'], evento: ['Evento', 'semana'], info: ['Info', ''], pendiente: ['Sin leer', ''] };
+      const mails = d.mails.length ? `<div class="chatcard glass"><div class="cab"><span class="ico t-mail">${ic('mail')}</span><b>Gmail</b><small>${d.mails.length} en 3 días</small></div>${d.mails.map((m) => `<div class="mailrow"><div class="cuerpo"><div class="tit" style="font-size:13.5px">${esc(m.resumen || m.asunto)}</div><div class="sub">${esc(m.de)} · ${esc(m.hace)}</div></div>${CLASE[m.clase] ? `<span class="tag ${CLASE[m.clase][1]}">${CLASE[m.clase][0]}</span>` : ''}</div>`).join('')}</div>` : '';
+      const chats = d.chats.filter((c) => f === 'todos' || (f === 'grupo' ? c.tipo !== 'persona' : f === 'persona' ? c.tipo === 'persona' : false));
+      let html = seg;
+      if (f === 'mail' || f === 'todos') html += mails;
+      if (f !== 'mail') html += chats.map(card).join('');
+      if (!d.chats.length && !d.mails.length) html += `<div class="aviso-card glass"><b>Todavía no hay resúmenes</b>Se arman en cada resumen automático (8:30 y 20:30) con lo que se habló en tus grupos, tus chats individuales y tus mails.<button class="boton suave" data-resumen>${ic('chispa')} Armar uno ahora</button></div>`;
+      return html;
     },
 
     analisis() {
@@ -578,12 +665,13 @@ function cliente(ICONOS) {
     },
   };
 
-  const TITULOS = { hoy: null, pendientes: 'Pendientes', cumples: 'Cumpleaños', analisis: 'Análisis' };
+  const TITULOS = { hoy: null, pendientes: 'Pendientes', cumples: 'Cumpleaños', analisis: 'Análisis', chats: 'Chats y mails' };
 
   async function cargar(v, forzar) {
     if (v === 'hoy' && (forzar || !estado.hoy)) estado.hoy = await api('hoy');
     if (v === 'pendientes' && (forzar || !estado.pend)) estado.pend = await api('pendientes');
     if (v === 'cumples' && (forzar || !estado.cumples)) estado.cumples = await api('cumples');
+    if (v === 'chats' && (forzar || !estado.chats)) estado.chats = await api('chats');
     if (v === 'analisis' && (forzar || !estado.analisis)) estado.analisis = await api('analisis?dias=' + estado.dias);
   }
 
@@ -593,7 +681,7 @@ function cliente(ICONOS) {
     const saludo = d?.saludo || (h < 13 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches');
     const titulo = TITULOS[estado.vista] || `${saludo}${d?.nombre ? ', ' + d.nombre : ''}`;
     const iniciales = (d?.nombre || 'JO').slice(0, 2).toUpperCase();
-    return `<header class="top"><div class="logo brand">${esc(iniciales)}</div><div class="centro"><h1>${esc(titulo)}</h1><p>${esc(d?.fecha || '')}</p></div><button class="redondo glass" data-recargar aria-label="Actualizar">${ic('recargar')}</button><button class="redondo glass" data-ajustes aria-label="Ajustes">${ic('ajustes')}</button></header>`;
+    return `<header class="top"><div class="logo brand">${esc(iniciales)}</div><div class="centro"><h1>${esc(titulo)}</h1><p>${esc(d?.fecha || '')}</p></div><button class="redondo glass${estado.vista === 'analisis' ? ' on' : ''}" data-v="analisis" aria-label="Análisis">${ic('analisis')}</button><button class="redondo glass" data-ajustes aria-label="Ajustes">${ic('ajustes')}</button></header>`;
   }
 
   function pintar(animar) {
@@ -601,10 +689,44 @@ function cliente(ICONOS) {
     m.innerHTML = cabecera() + `<div class="${animar ? 'vista' : ''}">${(vistas[estado.vista] || vistas.hoy)()}</div>`;
     if (animar) animarNumeros(m);
     document.querySelectorAll('.dock a[data-v]').forEach((a) => a.classList.toggle('on', a.dataset.v === estado.vista));
+    pintarSel();
     const urg = estado.hoy ? estado.hoy.pendientes.filter((p) => p.nivel === 'vencido' || p.nivel === 'hoy').length : 0;
     const b = $('#badge');
     b.style.display = urg ? '' : 'none';
     b.textContent = urg;
+  }
+
+  function pintarSel() {
+    const bar = $('#selbar');
+    const s = estado.sel;
+    if (!s || (s.tipo === 'p' && estado.vista !== 'pendientes') || (s.tipo === 'c' && estado.vista !== 'cumples')) { bar.classList.remove('on'); document.body.classList.remove('con-sel'); return; }
+    const n = s.ids.size;
+    bar.innerHTML = `<span class="n">${n ? plural(n, 'elegido', 'elegidos') : 'Elegí de la lista'}</span><button class="neu" data-seltodos>Todos</button>`
+      + (s.tipo === 'p'
+        ? `<button class="mal" data-selaccion="descartado"${n ? '' : ' disabled'}>${ic('x')} Descartar</button><button class="ok" data-selaccion="hecho"${n ? '' : ' disabled'}>${ic('check')} Hecho</button>`
+        : `<button class="mal" data-selaccion="no"${n ? '' : ' disabled'}>${ic('x')} Ocultar</button><button class="est" data-selaccion="si"${n ? '' : ' disabled'}>${ic('estrella')} Avisar</button>`);
+    bar.classList.add('on');
+    document.body.classList.add('con-sel');
+  }
+
+  async function accionMasiva(que) {
+    const s = estado.sel;
+    const ids = [...s.ids];
+    if (!ids.length) return;
+    const r = s.tipo === 'p' ? await api('pendientes', { accion: que, ids }).catch(() => ({})) : await api('cumples', { accion: que, ids }).catch(() => ({}));
+    if (!r.ok) return toast('No se pudo');
+    toast(s.tipo === 'p' ? `${que === 'hecho' ? 'Hechos' : 'Descartados'}: ${ids.length}` : `${que === 'si' ? '⭐ Te aviso' : 'Ocultos'}: ${ids.length}`);
+    estado.sel = null;
+    invalidar();
+    estado.cumples = null;
+    ir(estado.vista, true);
+  }
+
+  function hojaEvento(el) {
+    const clave = el.dataset.ev;
+    abrirHoja(`<h2>${esc(el.dataset.evt)}</h2><div class="meta">${esc(el.dataset.evc)}${el.dataset.evo ? ' · ' + esc(el.dataset.evo) : ''}</div>
+      <p class="meta" style="margin-top:-6px">Si ya lo resolviste (por ejemplo, la factura ya está pagada) o no te interesa, lo saco de la app. ${/Calendar|Calendario/.test(el.dataset.evo) ? 'No se borra de tu calendario.' : ''}</p>
+      <button class="boton ok full" data-ocultar-ev="${esc(clave)}">${ic('check')} Ya está, sacarlo</button>`);
   }
 
   async function ir(v, forzar) {
@@ -620,7 +742,7 @@ function cliente(ICONOS) {
     pintar(true);
   }
 
-  const invalidar = () => { estado.hoy = estado.pend = estado.analisis = null; };
+  const invalidar = () => { estado.hoy = estado.pend = estado.analisis = estado.chats = null; };
 
   function buscarPendiente(id) {
     return [...(estado.hoy?.pendientes || []), ...(estado.pend?.abiertos || [])].find((p) => p.id === id);
@@ -705,9 +827,40 @@ function cliente(ICONOS) {
 
   // ── Eventos ──
   document.addEventListener('click', async (ev) => {
-    const t = ev.target.closest('button,a,.fila[data-p],#velo');
+    const t = ev.target.closest('button,a,.fila[data-p],.fila[data-selp],.fila[data-selc],.ev[data-ev],#velo');
     if (!t) return;
     if (t.id === 'velo') return cerrarHoja();
+    if (t.dataset.selp || t.dataset.selc) {
+      const id = Number(t.dataset.selp || t.dataset.selc);
+      if (estado.sel.ids.has(id)) estado.sel.ids.delete(id); else estado.sel.ids.add(id);
+      return pintar(false);
+    }
+    if (t.dataset.sel) { estado.sel = enSel(t.dataset.sel) ? null : { tipo: t.dataset.sel, ids: new Set() }; return pintar(false); }
+    if ('seltodos' in t.dataset) {
+      const ids = estado.sel.tipo === 'p' ? (estado.pend?.abiertos || []).filter((p) => p.tipo !== 'evento').map((p) => p.id) : estado.visibles;
+      estado.sel.ids = estado.sel.ids.size === ids.length ? new Set() : new Set(ids);
+      return pintar(false);
+    }
+    if (t.dataset.selaccion) return accionMasiva(t.dataset.selaccion);
+    if (t.dataset.ev !== undefined && t.classList.contains('ev')) return t.dataset.ev && hojaEvento(t);
+    if (t.dataset.ocultarEv) {
+      const r = await api('agenda', { accion: 'ocultar', clave: t.dataset.ocultarEv }).catch(() => ({}));
+      cerrarHoja();
+      if (!r.ok) return toast('No se pudo');
+      toast('Listo, ya no aparece');
+      invalidar();
+      return ir(estado.vista, true);
+    }
+    if (t.dataset.triage) {
+      if (!confirm(`¿Ocultar ${t.dataset.triage} cumpleaños que no están en tus chats? Los podés recuperar desde «Ocultos».`)) return;
+      const r = await api('cumples', { accion: 'triage' }).catch(() => ({}));
+      if (!r.ok) return toast('No se pudo');
+      toast(`Ocultos: ${r.ocultos}`);
+      estado.cumples = null;
+      estado.hoy = null;
+      return ir('cumples', true);
+    }
+    if (t.dataset.filtroch) { estado.filtroCh = t.dataset.filtroch; return pintar(true); }
     if (t.dataset.v) { ev.preventDefault(); return ir(t.dataset.v); }
     if (t.classList.contains('fab')) return $('#hoja').classList.contains('on') ? cerrarHoja() : hojaAsistente();
     if (t.dataset.hecho) { ev.stopPropagation(); t.classList.add('ok'); return accion(Number(t.dataset.hecho), 'hecho'); }
@@ -782,7 +935,7 @@ function cliente(ICONOS) {
   });
 
   window.addEventListener('hashchange', () => ir(location.hash.slice(1)));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { invalidar(); ir(estado.vista, true); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !estado.sel) { invalidar(); ir(estado.vista, true); } });
   ir((location.hash || '#hoy').slice(1));
 }
 
@@ -802,12 +955,13 @@ function paginaApp({ nombre = '' } = {}) {
 <main></main>
 <div class="velo" id="velo"></div><div class="hoja" id="hoja" role="dialog" aria-modal="true"></div>
 <div class="toast" id="toast" role="status"></div>
+<div class="selbar glass-strong" id="selbar"></div>
 <nav class="dock"><div class="in glass-strong">
 ${dock('hoy', 'hoy', 'Hoy')}
 ${dock('pendientes', 'pendientes', 'Pendientes', '<b id="badge" style="display:none"></b>')}
 <div class="fab-z"><button class="fab brand" aria-label="Asistente"><svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONOS.mas}</svg></button></div>
+${dock('chats', 'responder', 'Chats')}
 ${dock('cumples', 'cumples', 'Cumples')}
-${dock('analisis', 'analisis', 'Análisis')}
 </div></nav>
 <script>(${cliente.toString()})(${JSON.stringify(ICONOS)});</script></body></html>`;
 }

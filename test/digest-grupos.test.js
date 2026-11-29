@@ -474,6 +474,49 @@ test('app: página, manifiesto con acceso, ícono público y API', async () => {
   assert.equal(JSON.parse((await llamar('/api/pendientes', 'POST', '{roto')).body).ok, false);
 });
 
+test('Chats y mails, ocultar eventos, acciones masivas, limpieza de cumpleaños y aviso de cumpleaños', async () => {
+  // Resúmenes por chat que guardó el digest
+  const chats = JSON.parse((await llamar('/api/chats')).body);
+  assert.ok(chats.chats.some((c) => c.nombre === '5° GRADO MIXTO' && c.temas.some((t) => /uniforme/.test(t.texto))), 'el grupo tiene su resumen');
+  assert.ok(chats.chats.some((c) => c.tipo === 'persona' && c.nombre === 'Pedro'));
+  assert.ok(chats.mails.some((m) => /Visa/.test(m.resumen) && m.clase === 'vencimiento'), 'los mails quedan resumidos');
+  assert.ok(!chats.mails.some((m) => m.clase === 'descartar'), 'la publicidad no aparece');
+
+  // Ocultar un evento de la agenda
+  const hoy1 = JSON.parse((await llamar('/api/hoy')).body);
+  const ev = hoy1.agenda.find((e) => e.titulo === 'Dentista');
+  assert.ok(ev && ev.clave);
+  assert.equal(JSON.parse((await llamar('/api/agenda', 'POST', JSON.stringify({ accion: 'ocultar', clave: ev.clave }))).body).ok, true);
+  assert.ok(!JSON.parse((await llamar('/api/hoy')).body).agenda.some((e) => e.titulo === 'Dentista'), 'ya no aparece');
+
+  // Acciones masivas sobre pendientes
+  const a1 = await db.guardarPendiente({ clave: 'masivo1', tipo: 'recordatorio', titulo: 'Uno', fuente: 'manual' });
+  const a2 = await db.guardarPendiente({ clave: 'masivo2', tipo: 'recordatorio', titulo: 'Dos', fuente: 'manual' });
+  const r = JSON.parse((await llamar('/api/pendientes', 'POST', JSON.stringify({ accion: 'hecho', ids: [a1.id, a2.id] }))).body);
+  assert.deepEqual(r, { ok: true, cerrados: 2 });
+
+  // Limpieza: oculta los sin marcar que no están en tus chats
+  await db.guardarCumple({ clave: 'fbx', nombre: 'Página de Facebook', dia: 2, mes: 2, fuente: 'iphone' });
+  const tri = JSON.parse((await llamar('/api/cumples', 'POST', JSON.stringify({ accion: 'triage' }))).body);
+  assert.ok(tri.ok && tri.ocultos >= 1);
+  assert.equal(Number((await db.obtenerCumples()).find((c) => c.clave === 'fbx').interesa), 0);
+  assert.ok((await db.obtenerCumples()).filter((c) => Number(c.interesa) === 1).length >= 1, 'los marcados no se tocan');
+
+  // Aviso de cumpleaños: uno por persona y día, con botón para saludar
+  await db.guardarContacto('5491177770000@s.whatsapp.net', 'Mamá');
+  await db.guardarAjuste('cumples_avisados', null); // los digests anteriores ya avisaron
+  capturas.ntfy.length = 0;
+  await digest();
+  const aviso = capturas.ntfy.find((n) => /Hoy cumple Mamá/.test(Buffer.from(n.headers.Title.slice(10, -2), 'base64').toString()));
+  assert.ok(aviso, 'avisa el cumpleaños de hoy');
+  assert.match(aviso.headers.Actions, /view, Saludar, https:\/\/wa\.me\/5491177770000/);
+  capturas.ntfy.length = 0;
+  await digest();
+  assert.ok(!capturas.ntfy.some((n) => /Hoy cumple Mamá/.test(Buffer.from(n.headers.Title.slice(10, -2), 'base64').toString())), 'no repite el aviso el mismo día');
+  const hoy2 = JSON.parse((await llamar('/api/hoy')).body);
+  assert.equal(hoy2.cumples.importan.find((c) => c.nombre === 'Mamá').wa, 'https://wa.me/5491177770000', 'la tarjeta tiene botón Saludar');
+});
+
 test('/reporte muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {
   const detalle = (await db.obtenerReportes(30)).find((r) => r.tipo === 'detalle');
   const ok = await llamar(`/reporte?id=${detalle.id}`);
