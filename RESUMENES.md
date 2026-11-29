@@ -33,6 +33,9 @@ Rápidos, sin IA: `ayuda`, `pendientes`, `cumples`, `semana`, `resumen`, `listo 
 - Domingo a la noche (resumen de las 20:30): push «📅 Tu semana» con eventos, vencimientos y cumpleaños marcados de los próximos 7 días, una vez por domingo (ajuste `semana_avisada`). El comando `semana` devuelve lo mismo cuando quieras.
 - Agenda sin duplicados: un mismo asunto el mismo día (palabra significativa en común, `mismoAsunto`) sale una sola vez, y un evento del calendario que repite un pago o acción de Gmail con esa fecha no se muestra (ya está en pendientes).
 - «Saludar» abre WhatsApp con el mensaje armado («¡Feliz cumple, Juan! 🎂…»). En Hoy, si cumple alguien que te importa, los cumpleaños van arriba.
+- **Al día entre resúmenes**: los chats se leen cada 2 h (9:45–23:45) sin notificar; Hoy muestra «Al día: leí tus chats hace X» o «N mensajes nuevos sin leer» con un botón «Leer ahora». «Nada para resolver» significa que leyó todo y no encontró nada, no que falte sincronizar.
+- **De dónde sale**: al tocar un pendiente o un evento se ve la cita textual del mensaje (quién y cuándo). Las fechas relativas («mañana», «el viernes») se calculan desde la fecha de ese mensaje.
+- Los eventos de la agenda tienen su círculo para sacarlos sin abrirlos (con Deshacer).
 - Pestaña **Chats** (`/api/chats`): un resumen vivo por grupo y por persona (tabla `resumenes_chat`, hasta 30 temas, se va acumulando en cada análisis) y los mails resumidos con etiqueta Acción/Vence/Evento/Info.
 - Selección múltiple en Pendientes (Hecho/Descartar, `POST /api/pendientes {ids, accion}`) y en Cumples (Avisar/Ocultar).
 - El último resumen guarda titular, grupos e intereses en el ajuste `ultimo_brief`, que la app muestra; lo demás lo lee en vivo de la base.

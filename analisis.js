@@ -138,7 +138,13 @@ MENSAJES: ${JSON.stringify(datos)}`;
     // Asuntos que los mensajes nuevos resolvieron o cancelaron: sirven para cerrar
     // los pendientes guardados.
     const cerrados = temas.filter(t => ['resuelto', 'cancelado'].includes(t.estado) && t.ids.some(id => nuevos.has(id)));
-    return { temas: tocados.filter(t => t.relevancia >= minimo), menores: tocados.filter(t => t.relevancia < minimo), cerrados,
+    // Cita textual de los mensajes que respaldan cada tema (para que JO pueda
+    // validar de dónde salió un pendiente o una fecha).
+    const porId = new Map(mensajes.map(m => [m.id, m]));
+    const conCita = (t) => ({ ...t, cita: t.ids.map(id => porId.get(id)).filter(Boolean).slice(-2).map(m => ({
+      de: m.es_propio ? yo : (m.remitente || ''), ts: Number(m.timestamp) || null, texto: String(m.cuerpo || '').slice(0, 280),
+    })) });
+    return { temas: tocados.filter(t => t.relevancia >= minimo).map(conCita), menores: tocados.filter(t => t.relevancia < minimo).map(conCita), cerrados,
       idsProcesados: mensajes.filter(m => !m.solo_contexto).map(m => m.id), errores: 0 };
   } catch (err) {
     console.error(`[Análisis] ${nombre}: ${err.message}`);

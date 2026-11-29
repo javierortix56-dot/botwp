@@ -91,3 +91,12 @@ test('los pendientes ya guardados van al prompt y un tema los referencia con pid
   assert.deepEqual(r.cerrados.map((t) => [t.tema, t.pid]), [['Reserva', 7]], 'lo resuelto sale en cerrados con su pid');
   assert.equal(r.temas.find((t) => t.tema === 'Postre').pid, null, 'un pid que no le pasamos no se usa');
 });
+
+test('cada tema trae la cita textual de los mensajes que lo respaldan', async () => {
+  const result = await analizarConversacion('Ana', [mensaje(1, { cuerpo: 'Mañana hacemos asado en casa' }), mensaje(2, { es_propio: 1, cuerpo: 'Dale, llevo el carbón' })],
+    async () => JSON.stringify([tema([1, 2], { tipo: 'evento', resumen: 'Asado en lo de Ana', fecha_limite: '2026-11-30' })]), { ...config, max_mensajes_por_batch: 5 });
+  const cita = result.temas[0].cita;
+  assert.deepEqual(cita.map((c) => c.texto), ['Mañana hacemos asado en casa', 'Dale, llevo el carbón']);
+  assert.deepEqual(cita.map((c) => c.de), ['Ana', 'Javier']);
+  assert.equal(cita[0].ts, 1789470001);
+});

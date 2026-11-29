@@ -170,6 +170,7 @@ async function conectar() {
   const colCorreos = await dbExecute('PRAGMA table_info(correos)', 'columnas-correos');
   if (!colCorreos.rows.some((c) => c.name === 'clase')) {
     await dbExecute('ALTER TABLE correos ADD COLUMN clase TEXT', 'migrar-correos-clase');
+    await dbExecute('ALTER TABLE pendientes ADD COLUMN cita TEXT', 'migrar-pendientes-cita');
     await dbExecute('ALTER TABLE correos ADD COLUMN resumen TEXT', 'migrar-correos-resumen');
   }
   // Veces que el análisis de un mensaje falló: tras varios intentos se abandona
@@ -661,7 +662,7 @@ async function limpiarAuth() {
  * actualiza título, origen y fecha (la fecha solo si viene una). Si está
  * cerrado no lo toca. Devuelve { id, nuevo } o null si falla.
  */
-async function guardarPendiente({ clave, tipo, titulo, origen = null, fuente = null, ref = null, fecha_limite = null }) {
+async function guardarPendiente({ clave, tipo, titulo, origen = null, fuente = null, ref = null, fecha_limite = null, cita = null }) {
   if (!clave || !titulo) return null;
   try {
     const previo = await dbExecute({ sql: `SELECT id, estado FROM pendientes WHERE clave = ?`, args: [clave] }, 'pendiente-previo');
@@ -669,15 +670,15 @@ async function guardarPendiente({ clave, tipo, titulo, origen = null, fuente = n
     if (fila) {
       if (fila.estado === 'abierto') {
         await dbExecute({
-          sql: `UPDATE pendientes SET titulo = ?, origen = COALESCE(?, origen), fecha_limite = COALESCE(?, fecha_limite), tipo = COALESCE(?, tipo), actualizado_en = unixepoch() WHERE id = ?`,
-          args: [titulo, origen, fecha_limite, tipo, fila.id],
+          sql: `UPDATE pendientes SET titulo = ?, origen = COALESCE(?, origen), fecha_limite = COALESCE(?, fecha_limite), tipo = COALESCE(?, tipo), cita = COALESCE(?, cita), actualizado_en = unixepoch() WHERE id = ?`,
+          args: [titulo, origen, fecha_limite, tipo, cita, fila.id],
         }, 'pendiente-actualizar');
       }
       return { id: Number(fila.id), nuevo: false };
     }
     const r = await dbExecute({
-      sql: `INSERT INTO pendientes (clave, tipo, titulo, origen, fuente, ref, fecha_limite) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      args: [clave, tipo ?? null, titulo, origen, fuente, ref, fecha_limite],
+      sql: `INSERT INTO pendientes (clave, tipo, titulo, origen, fuente, ref, fecha_limite, cita) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [clave, tipo ?? null, titulo, origen, fuente, ref, fecha_limite, cita],
     }, 'pendiente-insertar');
     return { id: Number(r.lastInsertRowid), nuevo: true };
   } catch (err) {
@@ -1156,6 +1157,32 @@ async function obtenerCorreosRecientes(desde) {
 }
 
 /** Eventos de la agenda que JO marcó como resueltos u ocultos («fecha|título»). */
+/** Vuelve a mostrar un evento oculto (deshacer). */
+async function mostrarEvento(clave) {
+  try {
+    await dbExecute({ sql: `DELETE FROM agenda_oculta WHERE clave = ?`, args: [String(clave).slice(0, 200)] }, 'mostrar-evento');
+    return true;
+  } catch (err) {
+    console.error(`[DB] Error mostrando evento:`, err.message);
+    return false;
+  }
+}
+
+/**
+ * Vuelve a dejar sin leer los mensajes de las últimas `horas` (no los de
+ * contexto viejo): sirve para que el análisis nuevo vea lo que el sistema
+ * anterior ya había leído. Devuelve cuántos reabrió.
+ */
+async function reabrirMensajesRecientes(horas) {
+  try {
+    const r = await dbExecute({ sql: `UPDATE mensajes SET procesado = 0 WHERE procesado = 1 AND timestamp >= unixepoch() - ?`, args: [Math.round(horas * 3600)] }, 'reabrir-mensajes');
+    return Number(r.rowsAffected) || 0;
+  } catch (err) {
+    console.error(`[DB] Error reabriendo mensajes:`, err.message);
+    return 0;
+  }
+}
+
 async function ocultarEvento(clave) {
   try {
     await dbExecute({ sql: `INSERT OR IGNORE INTO agenda_oculta (clave) VALUES (?)`, args: [String(clave).slice(0, 200)] }, 'ocultar-evento');
@@ -1188,6 +1215,8 @@ async function ocultarCumplesSinChat() {
 }
 
 module.exports = {
+  mostrarEvento,
+  reabrirMensajesRecientes,
   guardarResumenChat,
   obtenerResumenesChat,
   anotarCorreo,

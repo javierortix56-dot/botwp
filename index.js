@@ -75,6 +75,8 @@ const {
   anotarCorreo,
   obtenerCorreosRecientes,
   ocultarEvento,
+  mostrarEvento,
+  reabrirMensajesRecientes,
   obtenerEventosOcultos,
   ocultarCumplesSinChat,
 } = require('./db');
@@ -347,6 +349,7 @@ async function sincronizarChat({ chatId, chatNombre, temas = [], menores = [], c
       fuente: 'wa',
       ref: chatId,
       fecha_limite: fecha,
+      cita: Array.isArray(t.cita) && t.cita.length ? JSON.stringify(t.cita) : null,
     });
     if (r?.nuevo) nuevos++;
   }
@@ -582,7 +585,7 @@ const claveEvento = (fecha, titulo) => `${String(fecha || '').slice(0, 10)}|${as
 
 function eventosAgenda(abiertos, agendaGoogle, ocultos = new Set()) {
   const todos = [
-    ...abiertos.filter((p) => p.tipo === 'evento' && p.fecha_limite).map((p) => ({ titulo: p.titulo, fecha: p.fecha_limite, origen: p.origen })),
+    ...abiertos.filter((p) => p.tipo === 'evento' && p.fecha_limite).map((p) => ({ titulo: p.titulo, fecha: p.fecha_limite, origen: p.origen, cita: p.cita, pid: Number(p.id), fuente: p.fuente })),
     ...agendaGoogle.map((e) => ({ titulo: e.titulo, fecha: e.inicio, origen: e.lugar ? `📆 ${e.lugar}` : e.fuente === 'iphone' ? '📱 Calendario' : '📆 Calendar' })),
   ];
   // Un mismo asunto puede llegar por dos lados (el mail de Edenor y el evento
@@ -674,6 +677,63 @@ async function avisarCumplesDeHoy() {
     await guardarAjuste('cumples_avisados', { dia: hoy, ids: [...ya] });
     console.log(`[Cumples] Avisé ${deHoy.length} cumpleaños de hoy por ntfy`);
   }
+}
+
+/**
+ * Lectura en segundo plano: analiza los mensajes nuevos cada pocas horas (y a
+ * pedido desde la app) sin mandar nada. Así los pendientes y la agenda están al
+ * día entre resúmenes. Lo que se lee acá se acumula para el próximo resumen.
+ */
+let analizando = null;
+let digestEnCurso = false;
+function fusionarResumenes(lista) {
+  const porChat = new Map();
+  for (const r of lista || []) {
+    const previo = porChat.get(r.chatId);
+    if (!previo) { porChat.set(r.chatId, { ...r, temas: [...(r.temas || [])], menores: [...(r.menores || [])] }); continue; }
+    const temas = new Map(previo.temas.map((t) => [t.tema, t]));
+    for (const t of r.temas || []) temas.set(t.tema, t);
+    previo.temas = [...temas.values()];
+    previo.menores = [...previo.menores, ...(r.menores || [])].slice(-30);
+  }
+  return [...porChat.values()];
+}
+async function analizarAhora(motivo = 'programado') {
+  if (digestEnCurso) return { ok: true, enCurso: true };
+  if (analizando) return analizando;
+  analizando = (async () => {
+    const t0 = Date.now();
+    try {
+      await sincronizarSinResponder().catch((err) => console.error(`[Lectura] Error revisando chats sin responder:`, err.message));
+      const todos = await obtenerMensajesSinProcesar({ contexto: config.resumen?.mensajes_contexto ?? 12 });
+      const nuevos = todos.filter((m) => !m.solo_contexto).length;
+      if (nuevos) {
+        const lote = await analizarLote(todos, motivo, { sincronizar: true });
+        await marcarProcesados(lote.idsProcesados);
+        const hechos = new Set(lote.idsProcesados);
+        const fallidos = todos.filter((m) => !m.solo_contexto && !hechos.has(m.id)).map((m) => m.id);
+        const gem = usoGemini();
+        if (fallidos.length && gem.total < gem.limite) await registrarFallos(fallidos, config.resumen?.max_intentos ?? 3);
+        const acum = (await obtenerAjuste('acumulado_brief')) || {};
+        await guardarAjuste('acumulado_brief', {
+          resumenesChats: fusionarResumenes([...(acum.resumenesChats || []), ...lote.resumenesChats]).slice(-40),
+          coincidencias: [...(acum.coincidencias || []), ...lote.coincidencias].slice(-40),
+          detalle: [acum.detalle, lote.detalle].filter(Boolean).join('\n\n').slice(-60000) || null,
+          mensajes: (Number(acum.mensajes) || 0) + lote.idsProcesados.length,
+        });
+      }
+      await detectarCumplesEnChats().catch((err) => console.error(`[Lectura] Error detectando cumpleaños:`, err.message));
+      await guardarAjuste('ultimo_analisis', { ts: Math.floor(Date.now() / 1000), mensajes: nuevos, motivo });
+      console.log(`[Lectura ${motivo}] ${nuevos} mensajes nuevos leídos en ${Math.round((Date.now() - t0) / 1000)} s`);
+      return { ok: true, mensajes: nuevos };
+    } catch (err) {
+      console.error(`[Lectura ${motivo}] Error:`, err.message);
+      return { ok: false, error: err.message };
+    } finally {
+      analizando = null;
+    }
+  })();
+  return analizando;
 }
 
 /**
@@ -1140,8 +1200,19 @@ function etiquetaFecha(fecha, hoy) {
   return { cuando: asistente.fechaCorta(fecha), nivel: d <= 7 ? 'semana' : 'despues' };
 }
 
+/** Cita guardada (JSON) → [{ de, cuando, texto }] para mostrar de dónde salió algo. */
+function leerCita(cita) {
+  let l = cita;
+  if (typeof l === 'string') { try { l = JSON.parse(l); } catch { return []; } }
+  if (!Array.isArray(l)) return [];
+  return l.filter((c) => c && c.texto).map((c) => ({
+    de: String(c.de || ''), texto: String(c.texto).slice(0, 280),
+    cuando: c.ts ? new Date(Number(c.ts) * 1000).toLocaleString('es-AR', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '',
+  }));
+}
+
 function pendienteParaApp(p, hoy) {
-  return { id: Number(p.id), tipo: p.tipo, fuente: p.fuente || '', titulo: p.titulo, origen: p.origen || '', fecha: p.fecha_limite || null, ...etiquetaFecha(p.fecha_limite, hoy) };
+  return { id: Number(p.id), tipo: p.tipo, fuente: p.fuente || '', titulo: p.titulo, origen: p.origen || '', fecha: p.fecha_limite || null, cita: leerCita(p.cita), creado: p.creado_en ? haceCuantoCorto(p.creado_en) : null, ...etiquetaFecha(p.fecha_limite, hoy) };
 }
 
 function cumpleParaApp(c, hoy) {
@@ -1179,7 +1250,7 @@ function agendaParaApp(abiertos, agendaG, ocultos, hoy, dias) {
     .filter((e) => { const iso = String(e.fecha).slice(0, 10); return iso >= hoy && iso <= hasta; })
     .sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)))
     .filter((e) => { const k = `${String(e.fecha).slice(0, 10)}|${asistente.normalizarNombre(e.titulo).slice(0, 40)}`; if (vistos.has(k)) return false; vistos.add(k); return true; })
-    .map((e) => ({ clave: claveEvento(e.fecha, e.titulo), titulo: e.titulo, origen: e.origen || '', dia: String(e.fecha).slice(0, 10), diaTexto: asistente.fechaCorta(String(e.fecha).slice(0, 10)), hora: String(e.fecha).slice(11, 16), ...etiquetaFecha(e.fecha, hoy) }));
+    .map((e) => ({ clave: claveEvento(e.fecha, e.titulo), titulo: e.titulo, origen: e.origen || '', cita: leerCita(e.cita), pid: e.pid || null, fuente: e.fuente || (e.pid ? '' : 'calendario'), dia: String(e.fecha).slice(0, 10), diaTexto: asistente.fechaCorta(String(e.fecha).slice(0, 10)), hora: String(e.fecha).slice(11, 16), ...etiquetaFecha(e.fecha, hoy) }));
 }
 
 /** Tu propio cumpleaños (config.nombre_completo) no se muestra como uno más para marcar. */
@@ -1191,7 +1262,7 @@ function esMiCumple(c) {
 async function datosHoy() {
   const hoy = asistente.hoyISO();
   const ahora = Math.floor(Date.now() / 1000);
-  const [abiertos, agendaG, cumples, brief, ultimo, paraSemana, ocultos, contactos] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples(), obtenerAjuste('ultimo_brief'), ultimoReporte('digest'), obtenerPendientesParaAnalisis(ahora - 14 * 86400), obtenerEventosOcultos(), obtenerContactos().catch(() => new Map())]);
+  const [abiertos, agendaG, cumples, brief, ultimo, paraSemana, ocultos, contactos, lectura, sinLeer] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples(), obtenerAjuste('ultimo_brief'), ultimoReporte('digest'), obtenerPendientesParaAnalisis(ahora - 14 * 86400), obtenerEventosOcultos(), obtenerContactos().catch(() => new Map()), obtenerAjuste('ultimo_analisis'), contarPendientes().catch(() => null)]);
   const semana = analitica.analizarPendientes(paraSemana, { ahora, dias: 7, hoy });
   const agenda = agendaParaApp(abiertos, agendaG, ocultos, hoy, 7);
   const lista = cumples.filter((c) => !esMiCumple(c)).map((c) => cumpleParaApp(c, hoy));
@@ -1214,6 +1285,9 @@ async function datosHoy() {
     grupos: brief?.grupos ? htmlDesdeTexto(brief.grupos) : '',
     intereses: brief?.intereses ? htmlDesdeTexto(brief.intereses) : '',
     ultimo: ultimo ? { id: Number(ultimo.id), hace: haceCuantoCorto(ultimo.creado_en), detalle: brief?.idDetalle || null } : null,
+    // Qué tan al día está la lectura: para que «nada pendiente» no se confunda
+    // con «todavía no leí».
+    lectura: { hace: lectura?.ts ? haceCuantoCorto(lectura.ts) : null, sinLeer: Number(sinLeer) || 0, leyendo: Boolean(analizando || digestEnCurso) },
     whatsapp: estadoWA === 'conectado' ? 'conectado' : estadoWA,
     semana: { cerrados: semana.cerrados, creados: semana.creados, cerradosPrev: semana.cerradosPrev },
   };
@@ -1261,7 +1335,7 @@ async function manejarApi(ruta, metodo, req, res, url) {
       chats: resumenes.map((x) => ({
         id: x.chat_id, nombre: x.nombre, tipo: x.tipo, hace: haceCuantoCorto(x.actualizado),
         temas: x.temas.filter((t) => !t.resuelto || x.tipo === 'catalogo').slice(0, x.tipo === 'catalogo' ? 30 : 12)
-          .map((t) => ({ texto: t.texto, relevancia: t.relevancia, de: t.de, clase: t.clase, cuando: t.fecha ? etiquetaFecha(t.fecha, hoy).cuando : '' })),
+          .map((t) => ({ texto: t.texto, relevancia: t.relevancia, de: t.de, clase: t.clase, cuando: t.fecha ? etiquetaFecha(t.fecha, hoy).cuando : '', cita: leerCita(t.cita) })),
       })).filter((x) => x.temas.length),
       mails: correos.map((c) => ({ id: c.gmail_id, de: remitenteCorto(c.de), asunto: c.asunto, resumen: c.resumen || '', clase: c.clase || 'pendiente', hace: haceCuantoCorto(c.fecha) })),
     });
@@ -1269,8 +1343,14 @@ async function manejarApi(ruta, metodo, req, res, url) {
 
   // Ocultar un evento de la agenda («ya está» / no me interesa).
   if (ruta === '/api/agenda' && metodo === 'POST') {
-    if (cuerpo.accion !== 'ocultar' || !cuerpo.clave) return responderJSON(res, { ok: false, error: 'falta el evento' }, 400);
-    return responderJSON(res, { ok: await ocultarEvento(cuerpo.clave) });
+    if (!['ocultar', 'mostrar'].includes(cuerpo.accion) || !cuerpo.clave) return responderJSON(res, { ok: false, error: 'falta el evento' }, 400);
+    return responderJSON(res, { ok: cuerpo.accion === 'ocultar' ? await ocultarEvento(cuerpo.clave) : await mostrarEvento(cuerpo.clave) });
+  }
+
+  // Leer los mensajes nuevos ahora (sin mandar resumen). Si tarda, sigue solo.
+  if (ruta === '/api/analizar' && metodo === 'POST') {
+    const r = await Promise.race([analizarAhora('a pedido'), new Promise((ok) => setTimeout(() => ok({ ok: true, enCurso: true }), 25000))]);
+    return responderJSON(res, r);
   }
 
   if (ruta === '/api/pendientes' && metodo === 'POST' && Array.isArray(cuerpo.ids) && ['hecho', 'descartado'].includes(cuerpo.accion)) {
@@ -1724,6 +1804,7 @@ async function analizarLote(todos, etiqueta, { sincronizar = false } = {}) {
   const guardarResumen = async (chatId, nombre, tipo, lista) => {
     const nuevos = lista.filter((t) => t.estado !== 'cancelado').map((t) => ({
       texto: t.resumen, relevancia: t.relevancia || 1, fecha: t.fecha_limite || null, de: t.de || null, clase: t.clase || null, resuelto: t.estado === 'resuelto',
+      cita: Array.isArray(t.cita) ? t.cita.slice(-1) : [],
     })).filter((t) => t.texto);
     if (!nuevos.length) return;
     const vistos = new Set(nuevos.map((t) => asistente.normalizarNombre(t.texto)));
@@ -1864,6 +1945,8 @@ async function generarDigest(etiqueta) {
   const hora = new Date().toLocaleTimeString('es-AR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
   console.log(`\n[Digest${etiqueta ? ' ' + etiqueta : ''}] Iniciando — ${hora}`);
   try {
+    if (analizando) await analizando.catch(() => null);
+    digestEnCurso = true;
     await conTareaConectada(`digest${etiqueta ? ' ' + etiqueta : ''}`, async () => {
       const ultimo = await ultimoReporte('digest');
       const nuevoDesde = ultimo ? Number(ultimo.creado_en) : 0;
@@ -1874,13 +1957,18 @@ async function generarDigest(etiqueta) {
       const lote = todos.length
         ? await analizarLote(todos, etiqueta, { sincronizar: true })
         : { resumenesChats: [], conversaciones: [], coincidencias: [], idsProcesados: [], erroresAnalisis: 0, detalle: null };
+      // Lo que se leyó en segundo plano desde el último resumen también va.
+      const acum = (await obtenerAjuste('acumulado_brief')) || {};
+      lote.resumenesChats = fusionarResumenes([...(acum.resumenesChats || []), ...lote.resumenesChats]);
+      lote.coincidencias = [...(acum.coincidencias || []), ...lote.coincidencias];
+      lote.detalle = [acum.detalle, lote.detalle].filter(Boolean).join('\n\n') || null;
       await detectarCumplesEnChats().catch((err) => console.error(`[Digest] Error detectando cumpleaños:`, err.message));
       await vencerPendientes(asistente.hoyISO()).catch(() => 0);
 
       await avisarCumplesDeHoy().catch((err) => console.error(`[Cumples] Error avisando:`, err.message));
       await avisarSemana().catch((err) => console.error(`[Semana] Error avisando:`, err.message));
 
-      const nuevos = todos.filter((m) => !m.solo_contexto).length;
+      const nuevos = todos.filter((m) => !m.solo_contexto).length + (Number(acum.mensajes) || 0);
       const gem = usoGemini();
       const sinCuota = gem.total >= gem.limite;
       // Si el análisis falló, decirlo: antes un fallo total de Gemini salía
@@ -1903,6 +1991,8 @@ async function generarDigest(etiqueta) {
       }
 
       const enviado = await entregarResumen(texto);
+      if (enviado) await guardarAjuste('acumulado_brief', null);
+      await guardarAjuste('ultimo_analisis', { ts: Math.floor(Date.now() / 1000), mensajes: nuevos, motivo: 'resumen' });
       const idReporte = await guardarReporte('digest', texto, nuevos, brief.meta.pendientes);
       await guardarAjuste('ultimo_brief', { ts: Math.floor(Date.now() / 1000), idReporte, ...brief.datos });
       notificarResumen({ texto, meta: brief.meta, totalTemas: brief.vacio ? 0 : 1, idReporte, etiqueta });
@@ -1927,6 +2017,8 @@ async function generarDigest(etiqueta) {
     });
   } catch (err) {
     console.error(`[Digest] Error general:`, err.message);
+  } finally {
+    digestEnCurso = false;
   }
 }
 
@@ -2003,6 +2095,26 @@ async function main() {
   // Al arrancar, revisa los chats guardados buscando cumpleaños (sin esperar al
   // próximo resumen). Avanza con un cursor: si ya está al día, no gasta nada.
   setTimeout(() => { detectarCumplesEnChats().catch((err) => console.error('[Cumples]', err.message)); }, 90 * 1000).unref?.();
+  // Lectura en segundo plano cada `resumen.analisis_cada_horas` (default 2) de
+  // 9:45 a 23:45, sin mandar nada: pendientes y agenda al día entre resúmenes.
+  const cada = Number(config.resumen?.analisis_cada_horas ?? 2);
+  if (cada > 0) {
+    cron.schedule(`45 9-23/${Math.max(1, Math.round(cada))} * * *`, () => { analizarAhora('programado').catch(() => null); }, { timezone: 'America/Argentina/Buenos_Aires' });
+    console.log(`[Bot] Lectura en segundo plano cada ${cada} h (9:45 a 23:45)`);
+  }
+  // Una sola vez: los mensajes de las últimas 48 h que leyó el sistema anterior
+  // (sin pendientes) se vuelven a leer con el análisis nuevo. Y al arrancar se
+  // lee lo que haya quedado sin leer.
+  setTimeout(async () => {
+    try {
+      if (!(await obtenerAjuste('relectura_v2'))) {
+        const n = await reabrirMensajesRecientes(48);
+        await guardarAjuste('relectura_v2', { ts: Math.floor(Date.now() / 1000), mensajes: n });
+        console.log(`[Lectura] ${n} mensajes de las últimas 48 h se vuelven a leer con el análisis nuevo`);
+      }
+      await analizarAhora('inicio');
+    } catch (err) { console.error('[Lectura inicio]', err.message); }
+  }, 150 * 1000).unref?.();
   // Recordatorios con hora: se revisan cada 5 minutos.
   cron.schedule('*/5 * * * *', () => { avisarRecordatorios().catch((err) => console.error('[Recordatorio]', err.message)); }, { timezone: 'America/Argentina/Buenos_Aires' });
 }
