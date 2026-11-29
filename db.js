@@ -139,6 +139,19 @@ async function conectar() {
       fuente     TEXT DEFAULT 'google'
     );
 
+    CREATE TABLE IF NOT EXISTS resumenes_chat (
+      chat_id     TEXT PRIMARY KEY,
+      nombre      TEXT,
+      tipo        TEXT,
+      temas       TEXT,
+      actualizado INTEGER DEFAULT (unixepoch())
+    );
+
+    CREATE TABLE IF NOT EXISTS agenda_oculta (
+      clave      TEXT PRIMARY KEY,
+      creado_en  INTEGER DEFAULT (unixepoch())
+    );
+
     CREATE TABLE IF NOT EXISTS reportes (
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
       tipo        TEXT,
@@ -152,6 +165,12 @@ async function conectar() {
   const columnas = await dbExecute('PRAGMA table_info(mensajes)', 'columnas');
   if (!columnas.rows.some(c => c.name === 'es_propio')) {
     await dbExecute('ALTER TABLE mensajes ADD COLUMN es_propio INTEGER DEFAULT 0', 'migrar-es-propio');
+  }
+  // Correos: qué entendió Gemini de cada uno (para mostrarlos resumidos en la app).
+  const colCorreos = await dbExecute('PRAGMA table_info(correos)', 'columnas-correos');
+  if (!colCorreos.rows.some((c) => c.name === 'clase')) {
+    await dbExecute('ALTER TABLE correos ADD COLUMN clase TEXT', 'migrar-correos-clase');
+    await dbExecute('ALTER TABLE correos ADD COLUMN resumen TEXT', 'migrar-correos-resumen');
   }
   // Veces que el análisis de un mensaje falló: tras varios intentos se abandona
   // en vez de reintentarlo (y gastar Gemini) en cada digest para siempre.
@@ -1085,7 +1104,97 @@ async function obtenerActividad(desde, limite = 40000) {
   }
 }
 
+// ── Resúmenes por chat y por mail (pestaña Chats) ──────────────────────────
+
+/** Guarda lo último que se habló en un chat: temas = [{ texto, relevancia, fecha, de, clase }]. */
+async function guardarResumenChat({ chatId, nombre, tipo, temas }) {
+  if (!chatId) return false;
+  try {
+    await dbExecute({
+      sql: `INSERT INTO resumenes_chat (chat_id, nombre, tipo, temas, actualizado) VALUES (?, ?, ?, ?, unixepoch())
+            ON CONFLICT(chat_id) DO UPDATE SET nombre = excluded.nombre, tipo = excluded.tipo, temas = excluded.temas, actualizado = unixepoch()`,
+      args: [chatId, nombre || chatId, tipo, JSON.stringify(temas || [])],
+    }, 'guardar-resumen-chat');
+    return true;
+  } catch (err) {
+    console.error(`[DB] Error guardando resumen de chat:`, err.message);
+    return false;
+  }
+}
+
+async function obtenerResumenesChat(desde) {
+  try {
+    const r = await dbExecute({ sql: `SELECT * FROM resumenes_chat WHERE actualizado >= ? ORDER BY actualizado DESC LIMIT 80`, args: [desde] }, 'resumenes-chat');
+    return r.rows.map((x) => ({ ...x, temas: (() => { try { return JSON.parse(x.temas || '[]'); } catch { return []; } })() }));
+  } catch (err) {
+    console.error(`[DB] Error leyendo resúmenes de chats:`, err.message);
+    return [];
+  }
+}
+
+/** Anota qué entendió Gemini de un correo (clase y una línea de resumen). */
+async function anotarCorreo(gmailId, clase, resumen) {
+  try {
+    await dbExecute({ sql: `UPDATE correos SET clase = ?, resumen = ? WHERE gmail_id = ?`, args: [clase, resumen, String(gmailId)] }, 'anotar-correo');
+  } catch (err) {
+    console.error(`[DB] Error anotando correo:`, err.message);
+  }
+}
+
+/** Correos recibidos desde `desde` que no son publicidad (para la pestaña Chats). */
+async function obtenerCorreosRecientes(desde) {
+  try {
+    const r = await dbExecute({
+      sql: `SELECT gmail_id, de, asunto, fecha, clase, resumen FROM correos WHERE fecha >= ? AND COALESCE(clase, '') != 'descartar' ORDER BY fecha DESC LIMIT 40`,
+      args: [desde],
+    }, 'correos-recientes');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error leyendo correos recientes:`, err.message);
+    return [];
+  }
+}
+
+/** Eventos de la agenda que JO marcó como resueltos u ocultos («fecha|título»). */
+async function ocultarEvento(clave) {
+  try {
+    await dbExecute({ sql: `INSERT OR IGNORE INTO agenda_oculta (clave) VALUES (?)`, args: [String(clave).slice(0, 200)] }, 'ocultar-evento');
+    return true;
+  } catch (err) {
+    console.error(`[DB] Error ocultando evento:`, err.message);
+    return false;
+  }
+}
+
+async function obtenerEventosOcultos() {
+  try {
+    const r = await dbExecute(`SELECT clave FROM agenda_oculta`, 'eventos-ocultos');
+    return new Set(r.rows.map((x) => x.clave));
+  } catch (err) {
+    console.error(`[DB] Error leyendo eventos ocultos:`, err.message);
+    return new Set();
+  }
+}
+
+/** Oculta (interesa = 0) todos los cumpleaños sin marcar que no están en tus chats. */
+async function ocultarCumplesSinChat() {
+  try {
+    const r = await dbExecute(`UPDATE cumples SET interesa = 0 WHERE interesa IS NULL AND COALESCE(sugerido, 0) = 0`, 'triage-cumples');
+    return r.rowsAffected || 0;
+  } catch (err) {
+    console.error(`[DB] Error ocultando cumpleaños:`, err.message);
+    return 0;
+  }
+}
+
 module.exports = {
+  guardarResumenChat,
+  obtenerResumenesChat,
+  anotarCorreo,
+  obtenerCorreosRecientes,
+  ocultarEvento,
+  obtenerEventosOcultos,
+  ocultarCumplesSinChat,
   obtenerPendientesParaAnalisis,
   obtenerActividad,
   guardarPendiente,

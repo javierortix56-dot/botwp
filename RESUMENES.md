@@ -15,18 +15,23 @@ Reemplaza a «resumir todo» como foco del bot. Lo de abajo («Resúmenes centra
 
 ## Gmail y Calendar
 - `apps-script/BotWP.gs` corre en la cuenta de Google de JO cada 30 min y hace `POST /ingesta` (header `X-Clave`): mails de 2 días sin Promociones/Social/Foros (1500 caracteres), agenda de 14 días y, una vez por día, cumpleaños de Contactos (People API). Instrucciones con la URL y la clave ya completas en `/google`.
-- En cada digest, una llamada a Gemini por hasta 40 mails: `accion` → 📧, `vencimiento` → 💰 con fecha, `evento` → agenda; `info` y `descartar` no generan pendientes.
+- En cada digest, una llamada a Gemini por hasta 40 mails: `accion` → 📧, `vencimiento` → 💰 con fecha, `evento` → agenda; `info` y `descartar` no generan pendientes. Cada mail queda con su clase y un resumen de una línea en `correos` (pestaña Chats → Mails; la publicidad no se muestra).
+- Un evento de la agenda (Calendar, mail o WhatsApp) se puede sacar desde la app («Ya está, sacarlo»): queda en `agenda_oculta` por fecha+título y no vuelve a aparecer aunque la rutina lo mande de nuevo.
 
 ## Cumpleaños
 - Tabla `cumples`; `interesa` 1 (avisar), 0 (no mostrar nunca), NULL (sin marcar). Fuentes: Google, WhatsApp (detectados con «feliz cumple…», hasta 3 llamadas por digest; si JO saludó, quedan marcados), manual.
-- El brief muestra los que importan en 7 días y hasta 6 sin marcar con su número para «cumple sí N» / «cumple no N». ⭐ = la persona está en tus chats de WhatsApp. El calendario del iPhone no es accesible: lo que no esté en Google Contactos se agrega con «cumple Nombre dd/mm» o desde `/cumples`.
+- El brief muestra los que importan en 7 días y hasta 6 sin marcar con su número para «cumple sí N» / «cumple no N». ⭐ = la persona está en tus chats de WhatsApp. El calendario del iPhone llega por Google (calendario «JaviePhone») o por el Atajo.
+- Aviso: en cada digest, una push de ntfy por cada cumpleaños marcado que es hoy, con botón «Saludar» (wa.me) si el nombre coincide con un único contacto de WhatsApp. Uno por persona y día (ajuste `cumples_avisados`).
+- «Limpiar»: `POST /api/cumples {accion:'triage'}` oculta de un saque los sin marcar que no aparecen en tus chats; los marcados no se tocan.
 
 ## Comandos (chat de JO consigo mismo)
-Rápidos, sin IA: `ayuda`, `pendientes`, `cumples`, `resumen`, `listo 3 5`, `descartar 4`, `posponer 3 viernes|mañana|15/12|en 3 días`, `cumple sí 12`, `cumple no 12`, `cumple Martín 14/3`, `recordame … [fecha] [a las HH]`. El resto lo interpreta Gemini (cerrar, posponer, crear, consulta, cumple). Las consultas buscan en los mensajes guardados de 30 días. Los recordatorios con hora avisan por WhatsApp y ntfy (cron cada 5 min).
+Rápidos, sin IA: `ayuda`, `pendientes`, `cumples`, `resumen`, `listo 3 5`, `descartar 4`, `posponer 3 viernes|mañana|15/12|en 3 días`, `cumple sí 12`, `cumple no 12`, `cumple Martín 14/3`, `recordame … [fecha] [a las HH]`. El resto lo interpreta Gemini (cerrar, posponer, crear, consulta, cumple). Las consultas usan los mensajes guardados de 30 días que coinciden con la pregunta, más los resúmenes por chat de 3 días y los últimos 15 mails resumidos (Gemini, misma cola `callGemini`). Los recordatorios con hora avisan por WhatsApp y ntfy (cron cada 5 min).
 
 ## App y notificaciones
 - `/app` es la interfaz principal: Hoy (titular, pendientes con un toque para cerrar o posponer, agenda de 7 días, cumpleaños, grupos), Pendientes (alta en lenguaje natural: «llamar al electricista el viernes a las 10»), Cumples (filtro sin marcar / ⭐ / ✖, buscador, desmarcar), Preguntar (mismo motor que los comandos de WhatsApp) y Más.
 - Por defecto (`notificaciones.canal: "ntfy"`) el resumen ya no se manda por WhatsApp: llega una push de ntfy con lo de hoy y los 5 pendientes más urgentes, y el toque abre la app. Los recordatorios con hora también van por ntfy. WhatsApp sigue respondiendo comandos («app» devuelve el link).
+- Pestaña **Chats** (`/api/chats`): un resumen vivo por grupo y por persona (tabla `resumenes_chat`, hasta 30 temas, se va acumulando en cada análisis) y los mails resumidos con etiqueta Acción/Vence/Evento/Info.
+- Selección múltiple en Pendientes (Hecho/Descartar, `POST /api/pendientes {ids, accion}`) y en Cumples (Avisar/Ocultar).
 - El último resumen guarda titular, grupos e intereses en el ajuste `ultimo_brief`, que la app muestra; lo demás lo lee en vivo de la base.
 
 ## Análisis
