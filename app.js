@@ -354,6 +354,10 @@ main{overflow-x:clip}
 .cumple-card .nom{padding:6px 0;margin:-6px 0}
 .cinta{gap:2px}.cinta button{padding:0 2px}
 
+select.campo{-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--g500) 50%),linear-gradient(135deg,var(--g500) 50%,transparent 50%);background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:32px}
+/* iPhone: un campo con letra menor a 16 px hace zoom al tocarlo y la pantalla
+   queda agrandada y corrida. Todos los campos van a 16 px. */
+input,select,textarea,.campo,.buscar input{font-size:16px}
 .toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);transform:translate(-50%,16px);opacity:0;z-index:70;border-radius:14px;padding:10px 14px;display:flex;gap:14px;align-items:center;font-size:13.5px;font-weight:550;transition:all .25s;pointer-events:none;background:#1f2328;color:#f3f1ec;box-shadow:var(--shadow-lift);max-width:92vw}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 body.con-sel .toast{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 136px)}
@@ -1099,7 +1103,7 @@ function cliente(ICONOS) {
 
   function hojaNuevoCumple() {
     abrirHoja(`<h2>Agregar cumpleaños</h2><div class="meta">Queda marcado como importante.</div>
-      <form data-cumple style="display:grid;gap:10px"><input class="campo" name="n" placeholder="Nombre" required autocomplete="off"><input class="campo" name="f" placeholder="Fecha (dd/mm)" inputmode="numeric" required><button class="boton brand full">${ic('cumples')} Agregar</button></form>`);
+      <form data-cumple style="display:grid;gap:10px"><input class="campo" name="n" placeholder="Nombre" required autocomplete="off"><div style="display:grid;grid-template-columns:96px 1fr;gap:8px"><input class="campo" name="d" placeholder="Día" inputmode="numeric" pattern="[0-9]*" maxlength="2" required aria-label="Día"><select class="campo" name="m" required aria-label="Mes"><option value="">Mes</option>${MESES.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}</select></div><button class="boton brand full">${ic('cumples')} Agregar</button></form>`);
   }
 
   async function marcarCumple(id, marca, el) {
@@ -1470,9 +1474,10 @@ function cliente(ICONOS) {
       return pintar(false);
     }
     if ('cumple' in f.dataset) {
-      const m = /^(\d{1,2})[/-](\d{1,2})/.exec(f.f.value.trim());
-      if (!m) return toast('La fecha va como dd/mm');
-      const r = await api('cumples', { accion: 'agregar', nombre: f.n.value, dia: Number(m[1]), mes: Number(m[2]) });
+      const dia = Number(f.d.value);
+      const mes = Number(f.m.value);
+      if (!(dia >= 1 && dia <= 31) || !(mes >= 1 && mes <= 12)) return toast('Elegí el día y el mes');
+      const r = await api('cumples', { accion: 'agregar', nombre: f.n.value, dia, mes });
       if (!r.ok) return toast(r.error || 'No se pudo');
       cerrarHoja();
       toast('🎂 Agregado');
