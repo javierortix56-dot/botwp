@@ -199,6 +199,7 @@ function nombreDeCumple(titulo) {
     .replace(/^\s*(?:\d+\s*[.º°ª]*\s*)?cumplea(?:ñ|n)os(?:\s+n[uú]mero\s+\d+)?\s+de\s+/i, '')
     .replace(/^\s*(?:happy\s+)?birthday\s+of\s+/i, '')
     .replace(/[’']s\s+(?:\d+(?:st|nd|rd|th)\s+)?birthday\s*$/i, '')
+    .replace(/\s+[-–]\s+cumplea(?:ñ|n)os\s*$/i, '')
     .replace(/\s+/g, ' ')
     .trim();
 }

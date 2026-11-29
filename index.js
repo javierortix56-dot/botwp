@@ -506,7 +506,7 @@ async function ingestaGoogle(datos = {}) {
     const cumples = Array.isArray(datos.cumples)
       ? datos.cumples.map((c) => ({ clave: `g:${c?.id}`, nombre: String(c?.nombre || '').slice(0, 80), dia: Number(c?.dia), mes: Number(c?.mes), anio: Number(c?.anio) || null, ok: Boolean(c?.id) }))
       : typeof datos.cumples_texto === 'string'
-        ? asistente.parsearCumplesTexto(datos.cumples_texto).map((c) => ({ ...c, clave: `ios:${asistente.normalizarNombre(c.nombre)}|${c.dia}-${c.mes}`, anio: null, ok: true }))
+        ? asistente.parsearCumplesTexto(datos.cumples_texto).map((c) => ({ ...c, clave: `${fuente === 'iphone' ? 'ios' : 'gt'}:${asistente.normalizarNombre(c.nombre)}|${c.dia}-${c.mes}`, anio: null, ok: true }))
         : null;
     if (cumples) {
       const existentes = await obtenerCumples();
@@ -1229,7 +1229,12 @@ function iniciarServidor() {
       // la clave del panel en un header; responde al toque y procesa después.
       if (ruta === '/ingesta' && metodo === 'POST') {
         res.setHeader('Content-Type', 'application/json');
-        if (!claveValida(req.headers?.['x-clave'])) {
+        // Acepta la clave del panel o INGESTA_KEY, que solo sirve para mandar
+        // datos acá (la usa la tarea programada que lee Gmail y Calendar).
+        const ingestaKey = process.env.INGESTA_KEY;
+        const dada = req.headers?.['x-clave'];
+        const okIngesta = ingestaKey && typeof dada === 'string' && dada.length === ingestaKey.length && nodeCrypto.timingSafeEqual(Buffer.from(dada), Buffer.from(ingestaKey));
+        if (!claveValida(dada) && !okIngesta) {
           res.statusCode = 401;
           res.end(JSON.stringify({ ok: false, error: 'clave inválida' }));
           return;

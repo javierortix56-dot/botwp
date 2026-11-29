@@ -164,6 +164,10 @@ test('Google manda mails, agenda y cumpleaños por /ingesta, solo con la clave',
       { id: 'people/2', nombre: 'Contacto de Facebook', dia: Number(sumar(1).slice(8)), mes: Number(sumar(1).slice(5, 7)) },
     ],
   };
+  process.env.INGESTA_KEY = 'clave-solo-ingesta';
+  const conIngesta = await llamar('/ingesta', 'POST', JSON.stringify({ correos: [] }), { cookie: null, headers: { 'x-clave': 'clave-solo-ingesta' } });
+  assert.equal(conIngesta.statusCode, 200, 'INGESTA_KEY sirve para mandar datos');
+  assert.equal((await llamar('/pendientes', 'GET', null, { cookie: 'botwp_k=clave-solo-ingesta' })).statusCode, 401, 'pero no abre el panel');
   const sin = await llamar('/ingesta', 'POST', JSON.stringify(datos), { cookie: null, headers: { 'x-clave': 'otra' } });
   assert.equal(sin.statusCode, 401);
   const ok = await llamar('/ingesta', 'POST', JSON.stringify(datos), { cookie: null, headers: { 'x-clave': 'clave-de-prueba' } });

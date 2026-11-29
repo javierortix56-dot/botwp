@@ -133,6 +133,7 @@ test('iPhone: títulos del calendario Cumpleaños en castellano e inglés, y age
   assert.equal(a.nombreDeCumple('40.º cumpleaños de Ana'), 'Ana');
   assert.equal(a.nombreDeCumple('Marta’s Birthday'), 'Marta');
   assert.equal(a.nombreDeCumple('Marta\'s 40th Birthday'), 'Marta');
+  assert.equal(a.nombreDeCumple('Daniel Nieves Vergara - Cumpleaños'), 'Daniel Nieves Vergara', 'formato de los cumpleaños de Contactos en Google Calendar');
   assert.deepEqual(a.parsearCumplesTexto('Cumpleaños de Juan|2026-12-04\nCumpleaños de Juan|2027-12-04\nbasura\nCumpleaños de Ana|4/1/2027'), [
     { nombre: 'Juan', dia: 4, mes: 12 }, { nombre: 'Ana', dia: 4, mes: 1 },
   ]);
