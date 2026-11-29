@@ -437,15 +437,30 @@ async function procesarCorreos() {
  * mismo saludaste, se marcan como importantes. Avanza por id de mensaje, como
  * mucho 3 llamadas a Gemini por digest.
  */
+// Mensajes por consulta a Gemini: con más, la lista de respuesta puede quedar
+// cortada por el límite de salida del modelo.
+const TANDA_CUMPLES = 30;
+
 async function detectarCumplesEnChats({ vueltas = config.asistente?.cumples_vueltas ?? 10 } = {}) {
   let desde = Number(await obtenerAjuste('cumples_ultimo_id')) || 0;
   let nuevos = 0;
   let marcados = 0;
   for (let vuelta = 0; vuelta < vueltas; vuelta++) {
-    const msgs = await obtenerMensajesCumple(desde, 80);
+    const msgs = await obtenerMensajesCumple(desde, TANDA_CUMPLES);
     if (!msgs.length) break;
     const hallados = await detectarCumples(msgs);
-    if (hallados === null) break; // falló Gemini: se reintenta en el próximo digest
+    if (hallados === null) {
+      // Falló Gemini: se reintenta en la próxima corrida, pero una tanda que
+      // falla 3 veces seguidas se saltea para no quedar trabado para siempre.
+      const fallos = (Number(await obtenerAjuste('cumples_fallos')) || 0) + 1;
+      if (fallos < 3) { await guardarAjuste('cumples_fallos', fallos); break; }
+      console.warn(`[Cumples] La tanda que empieza después del mensaje ${desde} falló 3 veces: se saltea`);
+      await guardarAjuste('cumples_fallos', 0);
+      desde = Number(msgs.at(-1).id);
+      await guardarAjuste('cumples_ultimo_id', desde);
+      continue;
+    }
+    await guardarAjuste('cumples_fallos', 0);
     const conocidos = await obtenerCumples();
     for (const h of hallados) {
       const yaEsta = asistente.cumpleConocido(h.nombre, conocidos);
@@ -475,7 +490,7 @@ async function detectarCumplesEnChats({ vueltas = config.asistente?.cumples_vuel
     }
     desde = Number(msgs.at(-1).id);
     await guardarAjuste('cumples_ultimo_id', desde);
-    if (msgs.length < 80) break;
+    if (msgs.length < TANDA_CUMPLES) break;
   }
   if (nuevos || marcados) console.log(`[Cumples] En tus chats: ${nuevos} cumpleaños nuevos y ${marcados} que ya tenías marcados como importantes (los saludaste)`);
   return nuevos;

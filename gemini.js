@@ -305,8 +305,17 @@ const hoyAR = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/
 function parsearJSON(texto, tipo = 'array') {
   const limpio = String(texto || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
   const m = tipo === 'array' ? limpio.match(/\[[\s\S]*\]/) : limpio.match(/\{[\s\S]*\}/);
-  if (!m) throw new Error(`Respuesta inesperada: ${limpio.slice(0, 160)}`);
-  return JSON.parse(m[0]);
+  if (m) return JSON.parse(m[0]);
+  // Array cortado por el límite de salida del modelo: se rescatan los objetos
+  // completos hasta el último «}» y se cierra el array.
+  if (tipo === 'array' && limpio.startsWith('[')) {
+    const corte = limpio.lastIndexOf('}');
+    if (corte > 0) {
+      try { return JSON.parse(`${limpio.slice(0, corte + 1)}]`); } catch {}
+    }
+    if (/^\[\s*$/.test(limpio)) return [];
+  }
+  throw new Error(`Respuesta inesperada: ${limpio.slice(0, 160)}`);
 }
 
 const textoONull = (v) => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -363,6 +372,7 @@ async function detectarCumples(mensajes) {
 - En un chat individual, un "feliz cumple" escrito por ${yo} es para la otra persona del chat (nombre = el del chat).
 - Ignorá el cumpleaños del propio ${yo} (mensajes que lo saludan a ${yo}), cumpleaños de chicos cuando no se sabe el nombre, y cualquier caso dudoso.
 - nombre: como lo nombran (nombre y apellido si aparece). saludo_propio=true si ${yo} mismo saludó a esa persona.
+- Una sola entrada por persona aunque la saluden muchos.
 Respondé SOLO un array JSON (puede ser []): [{"nombre":"Marta","dia":14,"mes":3,"chat":"Familia","saludo_propio":false}]
 MENSAJES: ${JSON.stringify(datos)}`;
   try {
@@ -441,4 +451,4 @@ AGENDA: ${JSON.stringify(agenda)}`;
   }
 }
 
-module.exports = { analizarCorreos, detectarCumples, interpretarComando, responderConsulta, nombreDeJid, analizarMensajes, analizarChat, analizarIndividuales, generarTitular, describirImagen, filtrarSinResponder, usoGemini, cargarUsoGuardado, CuotaAgotada };
+module.exports = { parsearJSON, analizarCorreos, detectarCumples, interpretarComando, responderConsulta, nombreDeJid, analizarMensajes, analizarChat, analizarIndividuales, generarTitular, describirImagen, filtrarSinResponder, usoGemini, cargarUsoGuardado, CuotaAgotada };
