@@ -619,7 +619,7 @@ async function acortarTitulosAgenda() {
   const intentados = new Set((await obtenerAjuste('titulos_intentados')) || []);
   const largos = (await obtenerPendientes()).filter((p) => p.tipo === 'evento' && p.fuente === 'wa' && String(p.titulo).length > 45 && !intentados.has(Number(p.id))).slice(0, 15);
   if (!largos.length) return 0;
-  const r = await acortarTitulos(largos.map((p) => ({ texto: p.titulo, con: p.origen })));
+  const r = await acortarTitulos(largos.map((p) => ({ texto: p.titulo, con: p.origen, mensajes: leerCita(p.cita).map((c) => `${c.de}: ${c.texto}`) })));
   if (r === null) return 0; // falló Gemini: se reintenta en la próxima lectura
   let n = 0;
   for (const x of r) { if (await actualizarTituloPendiente(largos[x.n].id, x.titulo)) n++; }
