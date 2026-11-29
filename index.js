@@ -437,30 +437,41 @@ async function procesarCorreos() {
  * mismo saludaste, se marcan como importantes. Avanza por id de mensaje, como
  * mucho 3 llamadas a Gemini por digest.
  */
-async function detectarCumplesEnChats() {
+async function detectarCumplesEnChats({ vueltas = config.asistente?.cumples_vueltas ?? 10 } = {}) {
   let desde = Number(await obtenerAjuste('cumples_ultimo_id')) || 0;
   let nuevos = 0;
-  for (let vuelta = 0; vuelta < 3; vuelta++) {
+  let marcados = 0;
+  for (let vuelta = 0; vuelta < vueltas; vuelta++) {
     const msgs = await obtenerMensajesCumple(desde, 80);
     if (!msgs.length) break;
     const hallados = await detectarCumples(msgs);
     if (hallados === null) break; // falló Gemini: se reintenta en el próximo digest
     const conocidos = await obtenerCumples();
     for (const h of hallados) {
-      if (asistente.cumpleConocido(h.nombre, conocidos)) continue;
+      const yaEsta = asistente.cumpleConocido(h.nombre, conocidos);
+      if (yaEsta) {
+        // Ya lo tenías (Google, iPhone o manual): si lo saludaste vos, es señal de
+        // que te importa. Solo se marca si estaba sin marcar: un «no» tuyo se respeta.
+        if (h.saludo_propio && yaEsta.interesa == null && yaEsta.id) {
+          await marcarCumples([yaEsta.id], 1);
+          yaEsta.interesa = 1;
+          marcados++;
+        }
+        continue;
+      }
       const r = await guardarCumple({
         clave: `wa:${asistente.normalizarNombre(h.nombre)}`,
         nombre: h.nombre, dia: h.dia, mes: h.mes, fuente: 'wa',
         nota: h.chat ? `visto en ${h.chat}` : 'visto en WhatsApp',
         interesa: h.saludo_propio ? 1 : null,
       });
-      if (r?.nuevo) { nuevos++; conocidos.push({ nombre: h.nombre }); }
+      if (r?.nuevo) { nuevos++; conocidos.push({ id: r.id, nombre: h.nombre, interesa: h.saludo_propio ? 1 : null }); }
     }
     desde = Number(msgs.at(-1).id);
     await guardarAjuste('cumples_ultimo_id', desde);
     if (msgs.length < 80) break;
   }
-  if (nuevos) console.log(`[Cumples] ${nuevos} cumpleaños nuevos detectados en tus chats`);
+  if (nuevos || marcados) console.log(`[Cumples] En tus chats: ${nuevos} cumpleaños nuevos y ${marcados} que ya tenías marcados como importantes (los saludaste)`);
   return nuevos;
 }
 
@@ -1767,6 +1778,9 @@ async function main() {
     cron.schedule(expr, () => generarDigest(), { timezone: 'America/Argentina/Buenos_Aires' });
   });
   console.log(`[Bot] Digest programado (America/Argentina/Buenos_Aires): ${horasDigest.join(' , ')}`);
+  // Al arrancar, revisa los chats guardados buscando cumpleaños (sin esperar al
+  // próximo resumen). Avanza con un cursor: si ya está al día, no gasta nada.
+  setTimeout(() => { detectarCumplesEnChats().catch((err) => console.error('[Cumples]', err.message)); }, 90 * 1000).unref?.();
   // Recordatorios con hora: se revisan cada 5 minutos.
   cron.schedule('*/5 * * * *', () => { avisarRecordatorios().catch((err) => console.error('[Recordatorio]', err.message)); }, { timezone: 'America/Argentina/Buenos_Aires' });
 }
