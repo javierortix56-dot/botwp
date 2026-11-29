@@ -92,6 +92,7 @@ const stubs = {
       ...(msgs.some((m) => /Lucía/.test(m.cuerpo)) ? [{ nombre: 'Lucía', dia: 20, mes: 11, chat: '5° GRADO MIXTO', saludo_propio: false }] : []),
       ...(msgs.some((m) => /Santi/.test(m.cuerpo)) ? [{ nombre: 'Santi Loose', dia: 13, mes: 5, chat: 'Santi Loose', saludo_propio: true }] : []),
       ...(msgs.some((m) => /Facebook/.test(m.cuerpo)) ? [{ nombre: 'Contacto de Facebook', dia: 1, mes: 1, chat: 'X', saludo_propio: true }] : []),
+      ...(msgs.some((m) => /Marta/.test(m.cuerpo)) ? [{ nombre: 'Marta', dia: 3, mes: 4, chat: 'Marta', saludo_propio: true }] : []),
     ],
     interpretarComando: async (texto, pendientes) => {
       capturas.comandos.push(texto);
@@ -294,6 +295,16 @@ test('si saludaste a alguien que ya estaba en Google, queda marcado como importa
   assert.equal(Number(cumples.find((c) => c.nombre === 'Contacto de Facebook').interesa), 0, 'un «no» tuyo se respeta');
 });
 
+test('un saludo a un nombre de pila solo marca si hay una única persona con esa fecha', async () => {
+  const a = await db.guardarCumple({ clave: 'g:marta1', nombre: 'Marta Gómez', dia: 3, mes: 4, fuente: 'google' });
+  const b = await db.guardarCumple({ clave: 'g:marta2', nombre: 'Marta Ruiz', dia: 20, mes: 9, fuente: 'google' });
+  await msg('m@s.whatsapp.net', 'Marta', 'JO', 'Feliz cumple Marta!!', 3600, true);
+  await digest();
+  const cumples = await db.obtenerCumples();
+  assert.equal(Number(cumples.find((c) => c.id === a.id).interesa), 1, 'la Marta que cumple ese día');
+  assert.equal(cumples.find((c) => c.id === b.id).interesa, null, 'la otra Marta no se toca');
+});
+
 test('los recordatorios con hora avisan una sola vez', async () => {
   const minutoPasado = new Date(Date.now() - 60000).toLocaleString('sv-SE', { timeZone: TZ }).slice(0, 16);
   const r = await db.guardarPendiente({ clave: 'manual:prueba', tipo: 'recordatorio', titulo: 'Sacar la basura', fuente: 'manual', fecha_limite: minutoPasado });
@@ -324,7 +335,7 @@ test('panel: pendientes, cumpleaños y Google', async () => {
   assert.match(conPan.body, /Comprar &lt;b&gt;pan&lt;\/b&gt;/, 'escapado');
 
   const c = await llamar('/cumples');
-  assert.match(c.body, /Te importan \(3\)/, 'Mamá, Martín y Santi (lo saludaste)');
+  assert.match(c.body, /Te importan \(4\)/, 'Mamá, Martín, Santi y Marta Gómez (los saludaste)');
   assert.match(c.body, /No te importan \(1\)/);
   const lucia = (await db.obtenerCumples()).find((x) => x.nombre === 'Lucía');
   const form = new URLSearchParams();

@@ -451,11 +451,17 @@ async function detectarCumplesEnChats({ vueltas = config.asistente?.cumples_vuel
       const yaEsta = asistente.cumpleConocido(h.nombre, conocidos);
       if (yaEsta) {
         // Ya lo tenías (Google, iPhone o manual): si lo saludaste vos, es señal de
-        // que te importa. Solo se marca si estaba sin marcar: un «no» tuyo se respeta.
-        if (h.saludo_propio && yaEsta.interesa == null && yaEsta.id) {
-          await marcarCumples([yaEsta.id], 1);
-          yaEsta.interesa = 1;
-          marcados++;
+        // que te importa. Solo se marca si no hay dudas de quién es: una única
+        // persona con ese nombre cuyo cumpleaños cae en la fecha del saludo (±1
+        // día). Y solo si estaba sin marcar: un «no» tuyo se respeta.
+        if (h.saludo_propio) {
+          const candidatos = conocidos.filter((c) => c.id && asistente.cumpleConocido(h.nombre, [c]) && asistente.mismaFechaAnual(c.dia, c.mes, h.dia, h.mes, 1));
+          const unico = candidatos.length === 1 ? candidatos[0] : null;
+          if (unico && unico.interesa == null) {
+            await marcarCumples([unico.id], 1);
+            unico.interesa = 1;
+            marcados++;
+          }
         }
         continue;
       }
