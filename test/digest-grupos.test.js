@@ -71,7 +71,7 @@ const stubs = {
       }
       return {
         temas: [
-          item(0, { tema: 'Acto', resumen: 'Acto de fin de año a las 9', tipo: 'evento', fecha_limite: `${sumar(1)} 09:00`, clase: 'evento', de: 'Seño' }),
+          item(0, { tema: 'Acto', resumen: 'Acto de fin de año a las 9', tipo: 'evento', fecha_limite: `${sumar(1)} 09:00`, clase: 'evento', de: 'Seño', cita: [{ de: 'Seño', ts: Math.floor(Date.now() / 1000) - 3600, texto: 'Mañana es el acto de fin de año a las 9 en el SUM' }] }),
           item(0, { tema: 'Autorización salida', resumen: 'Piden autorización firmada', accion: 'Firmar la autorización de la salida', tipo: 'accion', estado: 'pendiente', para_mi: true, fecha_limite: hoy, de: 'Seño', clase: 'aviso', pid }),
           item(0, { tema: 'Uniforme', resumen: 'Recuerdan usar el uniforme de gimnasia', clase: 'aviso', de: 'Seño' }),
         ],
@@ -539,6 +539,24 @@ test('Agenda sin duplicados: el evento del calendario que repite un pago de Gmai
   const semana = await comando('semana');
   assert.match(semana, /Tu semana/);
   assert.match(semana, /💰 Pagar factura Edenor/);
+});
+
+test('Citas, lectura a pedido y deshacer en la agenda', async () => {
+  const p = JSON.parse((await llamar('/api/pendientes')).body);
+  const conCita = p.agenda.find((x) => x.cita.length);
+  assert.ok(conCita, 'un evento de WhatsApp trae la cita del mensaje');
+  assert.match(conCita.cita[0].texto, /acto de fin de año/);
+  assert.ok(conCita.cita[0].texto && conCita.cita[0].cuando, 'con el texto y cuándo se escribió');
+  const r = JSON.parse((await llamar('/api/analizar', 'POST', '{}')).body);
+  assert.equal(r.ok, true);
+  const hoy = JSON.parse((await llamar('/api/hoy')).body);
+  assert.ok(hoy.lectura && hoy.lectura.hace, 'Hoy dice cuándo leyó los chats');
+  const ev = hoy.agenda[0];
+  assert.ok(ev, 'hay agenda');
+  await llamar('/api/agenda', 'POST', JSON.stringify({ accion: 'ocultar', clave: ev.clave }));
+  assert.ok(!JSON.parse((await llamar('/api/hoy')).body).agenda.some((e) => e.clave === ev.clave));
+  await llamar('/api/agenda', 'POST', JSON.stringify({ accion: 'mostrar', clave: ev.clave }));
+  assert.ok(JSON.parse((await llamar('/api/hoy')).body).agenda.some((e) => e.clave === ev.clave), 'deshacer lo vuelve a mostrar');
 });
 
 test('/reporte muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {
