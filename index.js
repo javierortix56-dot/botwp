@@ -63,6 +63,7 @@ const {
   sugerirCumples,
   repararNombresChats,
   unificarCumples,
+  actualizarTemasChat,
   confirmarOcultos,
   guardarIdeasCumple,
   confirmarPendiente,
@@ -136,7 +137,103 @@ function textoPlano(texto) {
  * El título va codificado (RFC 2047) para admitir acentos y emojis, y el
  * cuerpo se recorta a ~3.8 KB: más largo, ntfy lo manda como archivo adjunto.
  */
-function postNtfy(title, body, { prioridad = 'default', tags = [], click, acciones = [] } = {}) {
+// ── Web Push (notificaciones de la app) ────────────────────────────────────
+// Sin dependencias: claves VAPID (P-256) guardadas en Turso, firma ES256 del
+// JWT y cifrado aes128gcm (RFC 8291) con el crypto de Node. Si hay al menos un
+// dispositivo suscripto, las notificaciones salen por acá (abren la app) en
+// vez de ntfy (que en el iPhone abre Safari).
+const b64u = (buf) => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const deB64u = (s) => Buffer.from(String(s).replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+let clavesVapid = null;
+async function obtenerClavesVapid() {
+  if (clavesVapid) return clavesVapid;
+  let k = await obtenerAjuste('vapid');
+  if (!k?.privada) {
+    const { publicKey, privateKey } = nodeCrypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    k = { publica: b64u(publicKey.export({ type: 'spki', format: 'der' }).subarray(-65)), privada: privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64') };
+    await guardarAjuste('vapid', k);
+  }
+  clavesVapid = { publica: k.publica, privada: nodeCrypto.createPrivateKey({ key: Buffer.from(k.privada, 'base64'), format: 'der', type: 'pkcs8' }) };
+  return clavesVapid;
+}
+let suscripcionesPush = null;
+async function obtenerSuscripcionesPush() {
+  if (!suscripcionesPush) suscripcionesPush = (await obtenerAjuste('push_subs')) || [];
+  return suscripcionesPush;
+}
+async function guardarSuscripcionPush(sub) {
+  if (!sub?.endpoint || !sub.keys?.p256dh || !sub.keys?.auth || !/^https:\/\//.test(sub.endpoint)) return false;
+  const lista = (await obtenerSuscripcionesPush()).filter((x) => x.endpoint !== sub.endpoint);
+  lista.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } });
+  suscripcionesPush = lista.slice(-10);
+  return guardarAjuste('push_subs', suscripcionesPush);
+}
+function cifrarPush(sub, texto) {
+  const uaPub = deB64u(sub.keys.p256dh);
+  const auth = deB64u(sub.keys.auth);
+  const ecdh = nodeCrypto.createECDH('prime256v1');
+  const asPub = ecdh.generateKeys();
+  const secreto = ecdh.computeSecret(uaPub);
+  const hmac = (k, d) => nodeCrypto.createHmac('sha256', k).update(d).digest();
+  const ikm = hmac(hmac(auth, secreto), Buffer.concat([Buffer.from('WebPush: info\0'), uaPub, asPub, Buffer.from([1])]));
+  const sal = nodeCrypto.randomBytes(16);
+  const prk = hmac(sal, ikm);
+  const cek = hmac(prk, Buffer.concat([Buffer.from('Content-Encoding: aes128gcm\0'), Buffer.from([1])])).subarray(0, 16);
+  const nonce = hmac(prk, Buffer.concat([Buffer.from('Content-Encoding: nonce\0'), Buffer.from([1])])).subarray(0, 12);
+  const c = nodeCrypto.createCipheriv('aes-128-gcm', cek, nonce);
+  const cifrado = Buffer.concat([c.update(Buffer.concat([Buffer.from(texto), Buffer.from([2])])), c.final(), c.getAuthTag()]);
+  const rs = Buffer.alloc(4); rs.writeUInt32BE(4096);
+  return Buffer.concat([sal, rs, Buffer.from([asPub.length]), asPub, cifrado]);
+}
+function jwtVapid(endpoint, claves) {
+  const aud = new URL(endpoint).origin;
+  const datos = `${b64u(JSON.stringify({ typ: 'JWT', alg: 'ES256' }))}.${b64u(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: urlPublica() || 'https://botwp.app' }))}`;
+  const firma = nodeCrypto.sign('sha256', Buffer.from(datos), { key: claves.privada, dsaEncoding: 'ieee-p1363' });
+  return `${datos}.${b64u(firma)}`;
+}
+async function enviarWebPush(titulo, cuerpo, url) {
+  const subs = await obtenerSuscripcionesPush();
+  if (!subs.length) return 0;
+  const claves = await obtenerClavesVapid();
+  const destino = url && url.startsWith(urlPublica()) ? url.slice(urlPublica().length) || '/app' : (url || '/app');
+  const payload = JSON.stringify({ titulo: String(titulo).slice(0, 120), cuerpo: textoPlano(cuerpo).slice(0, 600), url: destino });
+  let enviados = 0;
+  const vencidas = [];
+  await Promise.all(subs.map((sub) => new Promise((ok) => {
+    try {
+      const cuerpoCif = cifrarPush(sub, payload);
+      const u = new URL(sub.endpoint);
+      const req = https.request({ hostname: u.hostname, path: u.pathname + u.search, method: 'POST', headers: {
+        'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', 'Content-Length': cuerpoCif.length, TTL: '86400', Urgency: 'normal',
+        Authorization: `vapid t=${jwtVapid(sub.endpoint, claves)}, k=${claves.publica}`,
+      } }, (res) => {
+        if (res.statusCode >= 200 && res.statusCode < 300) enviados++;
+        else if ([404, 410].includes(res.statusCode)) vencidas.push(sub.endpoint);
+        else console.error(`[Push] El servicio respondió ${res.statusCode}`);
+        res.resume();
+        ok();
+      });
+      req.on('error', (err) => { console.error('[Push] Error:', err.message); ok(); });
+      req.end(cuerpoCif);
+    } catch (err) { console.error('[Push] Error cifrando:', err.message); ok(); }
+  })));
+  if (vencidas.length) { suscripcionesPush = subs.filter((s2) => !vencidas.includes(s2.endpoint)); await guardarAjuste('push_subs', suscripcionesPush); }
+  if (enviados) console.log(`[Push] «${titulo}» enviada a ${enviados} dispositivo(s)`);
+  return enviados;
+}
+
+function postNtfy(title, body, opciones = {}) {
+  // Con la app suscripta, la notificación sale por Web Push (abre la app).
+  obtenerSuscripcionesPush().then((subs) => {
+    if (subs.length) {
+      const destino = opciones.click || (opciones.acciones || [])[0]?.url;
+      return enviarWebPush(title, body, destino).then((n) => { if (!n) enviarNtfy(title, body, opciones); });
+    }
+    return enviarNtfy(title, body, opciones);
+  }).catch(() => enviarNtfy(title, body, opciones));
+}
+
+function enviarNtfy(title, body, { prioridad = 'default', tags = [], click, acciones = [] } = {}) {
   if (!process.env.NTFY_TOPIC) {
     console.warn(`[ntfy] NTFY_TOPIC no configurado — notificación "${title}" omitida`);
     return;
@@ -339,6 +436,12 @@ async function sincronizarChat({ chatId, chatNombre, temas = [], menores = [], c
     if (t.estado === 'pendiente' && t.para_mi && ['accion', 'pago'].includes(t.tipo)) tipo = t.tipo;
     else if (t.tipo === 'evento' && fecha && ['pendiente', 'informativo'].includes(t.estado)
       && (t.para_mi || (esGrupo && modo !== 'catalogo' && (t.relevancia || 1) >= 2))) tipo = 'evento';
+    // En un chat individual, un plan acordado con fecha («asado mañana», «nos
+    // vemos el jueves») es tuyo aunque Gemini lo haya dejado como info: entra a
+    // la agenda como «¿va?» y lo confirmás vos. Solo si es un evento y vos
+    // participaste del acuerdo (la cita incluye un mensaje tuyo); un pago o una
+    // cita ajena que mencionó la otra persona no cuenta.
+    else if (!esGrupo && fecha && fecha.slice(0, 10) >= asistente.hoyISO() && ['pendiente', 'informativo'].includes(t.estado) && (t.relevancia || 1) >= 2 && esPlanAcordado(t)) tipo = 'evento';
     if (!tipo) continue;
     const previo = t.pid ? porPid.get(t.pid) : null;
     const r = await guardarPendiente({
@@ -466,6 +569,78 @@ async function sincronizarEsperandoRespuesta() {
   return { nuevos, cerrados };
 }
 
+/**
+ * Arma la pestaña Chats: por chat, los temas vivos clasificados en «para vos»
+ * (te piden algo o te comprometiste), «próximo» (tiene fecha por delante),
+ * «contexto» (importante, sin acción) y «menor» (charla). Ordena los chats por
+ * lo que tienen para vos.
+ */
+/**
+ * Planes con fecha que ya estaban en los resúmenes de chats individuales (antes
+ * no pasaban a la agenda): entran como «¿va?». Idempotente (clave estable).
+ */
+/**
+ * ¿Es un plan que JO acordó? Un evento (o sin tipo, en resúmenes viejos) donde
+ * el mensaje que lo respalda es de JO. Evita agendar fechas ajenas (el pago o el
+ * turno de la otra persona) solo porque la mencionaron.
+ */
+function esPlanAcordado(t) {
+  const yo = (config.nombre_dueno || '').trim() || 'DUEÑO';
+  if (t.tipo != null && t.tipo !== 'evento') return false;
+  return t.de === yo || (Array.isArray(t.cita) && t.cita.some((c) => c && c.de === yo));
+}
+
+async function planesDesdeResumenes() {
+  const hoy = asistente.hoyISO();
+  let n = 0;
+  for (const x of await obtenerResumenesChat(Math.floor(Date.now() / 1000) - 7 * 86400)) {
+    if (x.tipo !== 'persona') continue;
+    for (const t of x.temas || []) {
+      const dia = t.fecha ? String(t.fecha).slice(0, 10) : null;
+      if (!dia || dia < hoy || t.resuelto || t.cerrado || (t.relevancia || 1) < 2 || !esPlanAcordado(t)) continue;
+      const r = await guardarPendiente({
+        clave: `res:${x.chat_id}:${asistente.normalizarNombre(t.texto).slice(0, 50)}`, tipo: 'evento', titulo: t.texto, origen: x.nombre,
+        fuente: 'wa', ref: x.chat_id, fecha_limite: fechaValida(t.fecha), cita: Array.isArray(t.cita) && t.cita.length ? JSON.stringify(t.cita) : null,
+      });
+      if (r?.nuevo) n++;
+    }
+  }
+  if (n) console.log(`[Planes] ${n} plan(es) de tus chats pasaron a la agenda para confirmar`);
+  return n;
+}
+
+function organizarChats(resumenes, hoy) {
+  const chats = [];
+  const quietos = [];
+  let paraVos = 0;
+  let proximos = 0;
+  for (const x of resumenes) {
+    const temas = [];
+    for (const t of x.temas || []) {
+      if (t.resuelto || t.cerrado || !t.texto) continue;
+      const dia = t.fecha ? String(t.fecha).slice(0, 10) : null;
+      if (dia && dia < hoy) continue; // ya pasó
+      const rel = t.relevancia || 1;
+      const cat = (t.pendiente && (t.para_mi || ['accion', 'pago'].includes(t.tipo))) ? 'vos'
+        : dia ? 'proximo' : rel >= 2 || x.tipo === 'catalogo' ? 'contexto' : 'menor';
+      temas.push({ id: asistente.normalizarNombre(t.texto).slice(0, 80), texto: t.texto, relevancia: rel, de: t.de, cat, cuando: dia ? etiquetaFecha(t.fecha, hoy).cuando : '', cita: leerCita(t.cita) });
+    }
+    const orden = { vos: 0, proximo: 1, contexto: 2, menor: 3 };
+    temas.sort((a, b) => orden[a.cat] - orden[b.cat] || b.relevancia - a.relevancia);
+    const n = (c) => temas.filter((t) => t.cat === c).length;
+    const base = { id: x.chat_id, nombre: x.nombre, tipo: x.tipo, hace: haceCuantoCorto(x.actualizado), ts: Number(x.actualizado) };
+    if (!temas.some((t) => t.cat !== 'menor')) { quietos.push({ ...base, menores: temas.length }); continue; }
+    paraVos += n('vos');
+    proximos += n('proximo');
+    chats.push({ ...base, puntaje: n('vos') * 5 + n('proximo') * 3 + n('contexto'), vos: n('vos'), proximo: n('proximo'), temas: temas.slice(0, x.tipo === 'catalogo' ? 30 : 15) });
+  }
+  chats.sort((a, b) => (b.vos > 0) - (a.vos > 0) || (b.proximo > 0) - (a.proximo > 0) || b.ts - a.ts);
+  return { chats, quietos, resumen: { paraVos, proximos, sinNovedades: quietos.length } };
+}
+
+// Remitentes automáticos: notificaciones de plataformas, no-reply, newsletters.
+const esRemitenteAutomatico = (de) => /notifications?@|no-?reply|donotreply|mailer-daemon|newsletter|github\.com|vercel|render\.com|linkedin|facebookmail|instagram/i.test(String(de || ''));
+
 /** Correos que mandó Apps Script → pendientes (acciones, vencimientos, turnos). */
 async function procesarCorreos() {
   const correos = await obtenerCorreosSinProcesar(40);
@@ -478,6 +653,9 @@ async function procesarCorreos() {
   const porId = new Map(correos.map((c) => [c.gmail_id, c]));
   let nuevos = 0;
   for (const x of r) {
+    // Avisos automáticos de plataformas (GitHub, deploys, no-reply) que Gemini
+    // dejó como «info»: no le sirven a JO, se descartan.
+    if (x.clase === 'info' && esRemitenteAutomatico(porId.get(x.id)?.de)) x.clase = 'descartar';
     await anotarCorreo(x.id, x.clase, x.titulo);
     const tipo = x.clase === 'accion' ? 'mail' : x.clase === 'vencimiento' ? 'pago' : x.clase === 'evento' ? (x.fecha_limite ? 'evento' : 'mail') : null;
     if (!tipo) continue;
@@ -1479,17 +1657,31 @@ async function manejarApi(ruta, metodo, req, res, url) {
     });
   }
   // Pestaña Chats: lo último que se habló en cada chat (3 días) y los mails.
+  // Chats y mails ordenados por lo que sigue vivo: primero lo que es para vos,
+  // después lo que tiene fecha por delante, después el contexto. Lo resuelto, lo
+  // que ya pasó y lo que cerraste no se muestra; los chats sin nada vivo van a
+  // «Sin novedades».
   if (ruta === '/api/chats' && metodo === 'GET') {
     const desde = Math.floor(Date.now() / 1000) - 3 * 86400;
     const [resumenes, correos] = await Promise.all([obtenerResumenesChat(desde), obtenerCorreosRecientes(desde)]);
+    const r = organizarChats(resumenes, hoy);
+    const utiles = correos.filter((c) => c.clase !== 'descartar' && !(c.clase === 'info' && esRemitenteAutomatico(c.de)));
+    const mail = (c) => ({ id: c.gmail_id, de: remitenteCorto(c.de), asunto: c.asunto, resumen: c.resumen || '', clase: c.clase || 'pendiente', hace: haceCuantoCorto(c.fecha) });
     return responderJSON(res, {
-      chats: resumenes.map((x) => ({
-        id: x.chat_id, nombre: x.nombre, tipo: x.tipo, hace: haceCuantoCorto(x.actualizado),
-        temas: x.temas.filter((t) => !t.resuelto || x.tipo === 'catalogo').slice(0, x.tipo === 'catalogo' ? 30 : 12)
-          .map((t) => ({ texto: t.texto, relevancia: t.relevancia, de: t.de, clase: t.clase, cuando: t.fecha ? etiquetaFecha(t.fecha, hoy).cuando : '', cita: leerCita(t.cita) })),
-      })).filter((x) => x.temas.length),
-      mails: correos.map((c) => ({ id: c.gmail_id, de: remitenteCorto(c.de), asunto: c.asunto, resumen: c.resumen || '', clase: c.clase || 'pendiente', hace: haceCuantoCorto(c.fecha) })),
+      ...r,
+      mails: utiles.filter((c) => ['accion', 'vencimiento', 'evento'].includes(c.clase)).map(mail),
+      mailsOtros: utiles.filter((c) => !['accion', 'vencimiento', 'evento'].includes(c.clase)).map(mail),
     });
+  }
+
+  // Cerrar un tema («ya está») o un chat entero; vuelve solo si hay novedades.
+  if (ruta === '/api/chats' && metodo === 'POST') {
+    const fila = (await obtenerResumenesChat(0)).find((x) => x.chat_id === cuerpo.chat);
+    if (!fila) return responderJSON(res, { ok: false, error: 'chat desconocido' }, 404);
+    const clave = (t) => asistente.normalizarNombre(t.texto).slice(0, 80);
+    const temas = fila.temas.map((t) => ((cuerpo.accion === 'cerrar-chat' || (cuerpo.accion === 'cerrar-tema' && clave(t) === cuerpo.tema)) ? { ...t, cerrado: true, resuelto: true } : t));
+    if (cuerpo.accion === 'abrir-tema') temas.forEach((t) => { if (clave(t) === cuerpo.tema) { t.cerrado = false; t.resuelto = false; } });
+    return responderJSON(res, { ok: await actualizarTemasChat(fila.chat_id, temas) });
   }
 
   // Ocultar un evento de la agenda («ya está» / no me interesa).
@@ -1518,6 +1710,11 @@ async function manejarApi(ruta, metodo, req, res, url) {
     r.total = ['pendientes', 'agenda', 'cumples', 'temas', 'mails', 'mensajes'].reduce((t, k) => t + r[k].length, 0);
     return responderJSON(res, r);
   }
+
+  // Notificaciones de la app (Web Push).
+  if (ruta === '/api/push/clave' && metodo === 'GET') return responderJSON(res, { clave: (await obtenerClavesVapid()).publica });
+  if (ruta === '/api/push/suscribir' && metodo === 'POST') return responderJSON(res, { ok: await guardarSuscripcionPush(cuerpo.suscripcion) });
+  if (ruta === '/api/push/probar' && metodo === 'POST') return responderJSON(res, { ok: (await enviarWebPush('🔔 Notificaciones activas', 'Desde ahora los avisos llegan acá y abren la app.', `${urlPublica()}/app`)) > 0 });
 
   // Leer los mensajes nuevos ahora (sin mandar resumen). Si tarda, sigue solo.
   if (ruta === '/api/analizar' && metodo === 'POST') {
@@ -1762,8 +1959,16 @@ function iniciarServidor() {
         return;
       }
 
-      if (!botOperativo() && !['/reportes', '/reporte', '/configurar', '/sesion', '/pendientes', '/cumples', '/google', '/iphone', '/app', '/manifest.webmanifest', '/icono.png', '/apple-touch-icon.png'].includes(ruta) && !ruta.startsWith('/api/')) {
+      if (!botOperativo() && !['/reportes', '/reporte', '/configurar', '/sesion', '/pendientes', '/cumples', '/google', '/iphone', '/app', '/manifest.webmanifest', '/icono.png', '/apple-touch-icon.png', '/sw.js'].includes(ruta) && !ruta.startsWith('/api/')) {
         enviarHTML(res, await paginaSegunEstado());
+        return;
+      }
+
+      if (ruta === '/sw.js') {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Service-Worker-Allowed', '/');
+        res.end(app.SERVICE_WORKER);
         return;
       }
 
@@ -2022,10 +2227,13 @@ async function analizarLote(todos, etiqueta, { sincronizar = false } = {}) {
   const guardarResumen = async (chatId, nombre, tipo, lista) => {
     const nuevos = lista.filter((t) => t.estado !== 'cancelado').map((t) => ({
       texto: t.resumen, relevancia: t.relevancia || 1, fecha: t.fecha_limite || null, de: t.de || null, clase: t.clase || null, resuelto: t.estado === 'resuelto',
+      tipo: t.tipo || null, para_mi: t.para_mi === true, pendiente: t.estado === 'pendiente',
       cita: Array.isArray(t.cita) ? t.cita.slice(-1) : [],
     })).filter((t) => t.texto);
     if (!nuevos.length) return;
     const vistos = new Set(nuevos.map((t) => asistente.normalizarNombre(t.texto)));
+    const cerradosPorVos = new Set((previos.get(chatId)?.temas || []).filter((t) => t.cerrado).map((t) => asistente.normalizarNombre(t.texto)));
+    nuevos.forEach((t) => { if (cerradosPorVos.has(asistente.normalizarNombre(t.texto))) { t.cerrado = true; t.resuelto = true; } });
     const anteriores = (previos.get(chatId)?.temas || []).filter((t) => !vistos.has(asistente.normalizarNombre(t.texto)));
     await guardarResumenChat({ chatId, nombre, tipo, temas: [...nuevos, ...anteriores].slice(0, 30) });
   };
@@ -2350,6 +2558,7 @@ async function main() {
         await guardarAjuste('relectura_v2', { ts: Math.floor(Date.now() / 1000), mensajes: n });
         console.log(`[Lectura] ${n} mensajes de las últimas 48 h se vuelven a leer con el análisis nuevo`);
       }
+      await planesDesdeResumenes();
       await analizarAhora('inicio');
     } catch (err) { console.error('[Lectura inicio]', err.message); }
   }, 150 * 1000).unref?.();
