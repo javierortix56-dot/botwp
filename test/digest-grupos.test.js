@@ -109,6 +109,7 @@ const db = require('../db');
 Module._load = original;
 const cfgEnUso = require('../config.json');
 cfgEnUso.resumen.intereses = ['cochecito'];
+cfgEnUso.notificaciones = { canal: 'ambos' }; // la mayoría de los tests revisa el texto que iría por WhatsApp
 
 const COOKIE = 'botwp_k=clave-de-prueba';
 function llamar(url, method = 'GET', cuerpo = null, { cookie = COOKIE, headers = {} } = {}) {
@@ -204,7 +205,7 @@ test('el digest arma pendientes numerados de WhatsApp, Gmail y chats sin respond
   assert.match(texto, /🔔 \*Coincidencias con tus intereses\*/);
   assert.match(texto, /Revisé 5 mensajes y 2 mails/);
   assert.match(texto, /🔎 \*Todo lo que se habló, chat por chat:\*\nhttps:\/\/bot\.ejemplo\.com\/reporte\?id=\d+&k=clave-de-prueba$/);
-  assert.equal(capturas.enviados.at(-1), '⚙️ *Tu panel:* https://bot.ejemplo.com/?k=clave-de-prueba');
+  assert.equal(capturas.enviados.at(-1), '📱 *Tu app:* https://bot.ejemplo.com/app?k=clave-de-prueba');
 
   const reportes = await db.obtenerReportes(10);
   const detalle = reportes.find((r) => r.tipo === 'detalle');
@@ -337,6 +338,92 @@ test('el resumen a demanda de 24 h usa la lista de pendientes sin tocarla', asyn
   assert.equal((await abiertos()).length, antes);
 });
 
+test('canal ntfy: el resumen no va por WhatsApp, sale como notificación con botón a la app', async () => {
+  cfgEnUso.notificaciones.canal = 'ntfy';
+  try {
+    const antesWA = capturas.enviados.length;
+    const antesNtfy = capturas.ntfy.length;
+    await llamar('/procesar');
+    await esperar(async () => (await db.obtenerAjuste('ultimo_brief'))?.ts && capturas.ntfy.length > antesNtfy);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(capturas.enviados.length, antesWA, 'nada por WhatsApp');
+    const aviso = capturas.ntfy.at(-1);
+    assert.match(aviso.headers.Actions, /^view, Abrir app, https:\/\/bot\.ejemplo\.com\/app; view, Ver resumen, https:\/\/bot\.ejemplo\.com\/reporte\?id=\d+$/);
+    assert.equal(aviso.headers.Click, 'https://bot.ejemplo.com/app');
+    assert.match(aviso.cuerpo, /📅 \d\d:\d\d Dentista|🎂 Cumple Mamá|Para|para resolver|\(/);
+    // Los comandos siguen respondiendo por WhatsApp
+    assert.match(await comando('app'), /📱 \*Tu app:\* https:\/\/bot\.ejemplo\.com\/app\?k=clave-de-prueba/);
+  } finally {
+    cfgEnUso.notificaciones.canal = 'ambos';
+  }
+});
+
+test('iPhone: el Atajo manda cumpleaños y agenda como texto; no duplica lo que ya vino de Google', async () => {
+  const mama = (await db.obtenerCumples()).find((c) => c.nombre === 'Mamá');
+  const cuerpo = {
+    fuente: 'iphone',
+    cumples_texto: `Cumpleaños de Mamá|2027-${String(mama.mes).padStart(2, '0')}-${String(mama.dia).padStart(2, '0')}\nCumpleaños de Tío Rober|2027-03-15\nJuan’s Birthday|2027-07-01`,
+    agenda_texto: `Natación Helena|${sumar(1)} 17:00|Club\nFeriado|${sumar(2)} 00:00|`,
+  };
+  const r = await llamar('/ingesta', 'POST', JSON.stringify(cuerpo), { cookie: null, headers: { 'x-clave': 'clave-de-prueba' } });
+  assert.deepEqual(JSON.parse(r.body), { ok: true, correos: 0, agenda: 2, cumples: 3 });
+  await esperar(async () => (await db.obtenerAjuste('iphone_ultima'))?.ts);
+  const cumples = await db.obtenerCumples();
+  assert.equal(cumples.filter((c) => c.nombre === 'Mamá').length, 1, 'Mamá ya estaba (Google): no se duplica');
+  assert.ok(cumples.some((c) => c.nombre === 'Tío Rober' && c.fuente === 'iphone'));
+  assert.ok(cumples.some((c) => c.nombre === 'Juan' && c.dia === 1 && c.mes === 7));
+  const agenda = await db.obtenerAgendaGoogle();
+  assert.ok(agenda.some((e) => e.titulo === 'Dentista' && e.fuente === 'google'), 'la agenda de Google no se borra');
+  assert.ok(agenda.some((e) => e.titulo === 'Natación Helena' && e.fuente === 'iphone' && e.inicio === `${sumar(1)} 17:00`));
+  assert.ok(agenda.some((e) => e.titulo === 'Feriado' && e.inicio === sumar(2)), '00:00 = todo el día');
+  const pagina = await llamar('/iphone');
+  assert.match(pagina.body, /Conectado · último envío/);
+  assert.match(pagina.body, /value="https:\/\/bot\.ejemplo\.com\/ingesta"/);
+});
+
+test('app: página, manifiesto con acceso, ícono público y API', async () => {
+  const pag = await llamar('/app');
+  assert.match(pag.body, /<link rel="manifest" href="\/manifest\.webmanifest">/);
+  assert.match(pag.body, /apple-mobile-web-app-capable/);
+  const man = JSON.parse((await llamar('/manifest.webmanifest')).body);
+  assert.equal(man.start_url, '/app?k=clave-de-prueba');
+  assert.equal(man.display, 'standalone');
+  const icono = await llamar('/icono.png', 'GET', null, { cookie: null });
+  assert.equal(icono.headers['Content-Type'], 'image/png');
+  assert.ok(icono.body.length > 1000);
+
+  const sin = await llamar('/api/hoy', 'GET', null, { cookie: null });
+  assert.equal(sin.statusCode, 401);
+  assert.doesNotMatch(sin.body, /Mamá|Pagar/);
+
+  const hoy = JSON.parse((await llamar('/api/hoy')).body);
+  assert.equal(hoy.nombre, 'JO');
+  assert.ok(Array.isArray(hoy.pendientes) && hoy.pendientes.every((p) => p.id && p.titulo && p.nivel));
+  assert.ok(hoy.agenda.some((e) => e.titulo === 'Natación Helena' && e.nivel === 'manana' && e.hora === '17:00'));
+  assert.ok(hoy.cumples.importan.some((c) => c.nombre === 'Mamá' && c.dias === 0));
+
+  const creado = JSON.parse((await llamar('/api/pendientes', 'POST', JSON.stringify({ accion: 'crear', texto: 'llamar al electricista el viernes a las 10' }))).body);
+  assert.equal(creado.ok, true);
+  const p = (await abiertos()).find((x) => x.id === creado.id);
+  assert.equal(p.titulo, 'Llamar al electricista');
+  assert.match(p.fecha_limite, / 10:00$/);
+  assert.equal(JSON.parse((await llamar('/api/pendientes', 'POST', JSON.stringify({ id: p.id, accion: 'posponer', fecha: 'mañana' }))).body).ok, true);
+  assert.equal((await abiertos()).find((x) => x.id === p.id).fecha_limite, sumar(1));
+  assert.equal(JSON.parse((await llamar('/api/pendientes', 'POST', JSON.stringify({ id: p.id, accion: 'hecho' }))).body).ok, true);
+  assert.ok(!(await abiertos()).some((x) => x.id === p.id));
+  assert.equal(JSON.parse((await llamar('/api/pendientes', 'POST', JSON.stringify({ id: p.id, accion: 'reabrir' }))).body).ok, true);
+
+  const rober = (await db.obtenerCumples()).find((c) => c.nombre === 'Tío Rober');
+  assert.equal(JSON.parse((await llamar('/api/cumples', 'POST', JSON.stringify({ accion: 'no', ids: [rober.id] }))).body).ok, true);
+  assert.equal(Number((await db.obtenerCumples()).find((c) => c.id === rober.id).interesa), 0);
+  assert.equal(JSON.parse((await llamar('/api/cumples', 'POST', JSON.stringify({ accion: 'nada', ids: [rober.id] }))).body).ok, true);
+  assert.equal((await db.obtenerCumples()).find((c) => c.id === rober.id).interesa, null, 'se puede desmarcar');
+
+  const resp = JSON.parse((await llamar('/api/preguntar', 'POST', JSON.stringify({ texto: '¿qué dijeron del acto? <script>' }))).body);
+  assert.match(resp.html, /el acto es mañana/);
+  assert.equal(JSON.parse((await llamar('/api/pendientes', 'POST', '{roto')).body).ok, false);
+});
+
 test('/reporte muestra el detalle con formato y es seguro; un id inexistente da 404', async () => {
   const detalle = (await db.obtenerReportes(30)).find((r) => r.tipo === 'detalle');
   const ok = await llamar(`/reporte?id=${detalle.id}`);
@@ -366,7 +453,7 @@ test('/configurar muestra modo y detalle, y guardar no los pierde', async () => 
 });
 
 test('sin la clave el panel no muestra nada privado', async () => {
-  for (const ruta of ['/', '/reportes', '/pendientes', '/cumples', '/google', '/configurar', '/procesar']) {
+  for (const ruta of ['/', '/reportes', '/pendientes', '/cumples', '/google', '/iphone', '/app', '/manifest.webmanifest', '/configurar', '/procesar']) {
     const r = await llamar(ruta, 'GET', null, { cookie: null });
     assert.equal(r.statusCode, ruta === '/' ? 200 : 401, ruta);
     assert.match(r.body, /Panel privado/);

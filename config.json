@@ -42,6 +42,9 @@
     "max_llamadas_dia": 900,
     "min_ms_entre_llamadas": 4500
   },
+  "notificaciones": {
+    "canal": "ntfy"
+  },
   "asistente": {
     "comandos": true,
     "max_pendientes": 15,

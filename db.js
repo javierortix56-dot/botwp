@@ -135,7 +135,8 @@ async function conectar() {
       titulo     TEXT,
       inicio     TEXT,
       todo_el_dia INTEGER DEFAULT 0,
-      lugar      TEXT
+      lugar      TEXT,
+      fuente     TEXT DEFAULT 'google'
     );
 
     CREATE TABLE IF NOT EXISTS reportes (
@@ -1001,15 +1002,18 @@ async function marcarCorreos(ids, { fallo = false, maximo = 3 } = {}) {
   }
 }
 
-/** Reemplaza la agenda de Google con la lista recibida (próximos días). */
-async function reemplazarAgendaGoogle(eventos) {
+/**
+ * Reemplaza la agenda de una fuente ('google' = Apps Script, 'iphone' = Atajo)
+ * con la lista recibida (próximos días). Las otras fuentes no se tocan.
+ */
+async function reemplazarAgendaGoogle(eventos, fuente = 'google') {
   try {
-    await dbExecute(`DELETE FROM agenda_google`, 'agenda-borrar');
+    await dbExecute({ sql: `DELETE FROM agenda_google WHERE COALESCE(fuente, 'google') = ?`, args: [fuente] }, 'agenda-borrar');
     for (const e of eventos || []) {
       if (!e?.id || !e.inicio) continue;
       await dbExecute({
-        sql: `INSERT OR REPLACE INTO agenda_google (id, titulo, inicio, todo_el_dia, lugar) VALUES (?, ?, ?, ?, ?)`,
-        args: [String(e.id), String(e.titulo || '(sin título)').slice(0, 200), String(e.inicio).slice(0, 16), e.todo_el_dia ? 1 : 0, e.lugar ? String(e.lugar).slice(0, 150) : null],
+        sql: `INSERT OR REPLACE INTO agenda_google (id, titulo, inicio, todo_el_dia, lugar, fuente) VALUES (?, ?, ?, ?, ?, ?)`,
+        args: [String(e.id), String(e.titulo || '(sin título)').slice(0, 200), String(e.inicio).slice(0, 16), e.todo_el_dia ? 1 : 0, e.lugar ? String(e.lugar).slice(0, 150) : null, fuente],
       }, 'agenda-insertar');
     }
     return true;

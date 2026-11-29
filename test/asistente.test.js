@@ -127,3 +127,15 @@ test('el resumen junta las secciones con separadores y un pie con la ayuda', () 
   assert.match(t, /«ayuda»/);
   assert.equal((t.match(/━━━━━━━━━━━━━━/g) || []).length, 4);
 });
+
+test('iPhone: títulos del calendario Cumpleaños en castellano e inglés, y agenda por líneas', () => {
+  assert.equal(a.nombreDeCumple('Cumpleaños de Juan Pérez'), 'Juan Pérez');
+  assert.equal(a.nombreDeCumple('40.º cumpleaños de Ana'), 'Ana');
+  assert.equal(a.nombreDeCumple('Marta’s Birthday'), 'Marta');
+  assert.equal(a.nombreDeCumple('Marta\'s 40th Birthday'), 'Marta');
+  assert.deepEqual(a.parsearCumplesTexto('Cumpleaños de Juan|2026-12-04\nCumpleaños de Juan|2027-12-04\nbasura\nCumpleaños de Ana|4/1/2027'), [
+    { nombre: 'Juan', dia: 4, mes: 12 }, { nombre: 'Ana', dia: 4, mes: 1 },
+  ]);
+  const ag = a.parsearAgendaTexto('Dentista|2026-12-02 18:30|Av. Santa Fe\nFeriado|2026-12-08 00:00|\nsin fecha|');
+  assert.deepEqual(ag.map((e) => [e.titulo, e.inicio, e.todo_el_dia, e.lugar]), [['Dentista', '2026-12-02 18:30', false, 'Av. Santa Fe'], ['Feriado', '2026-12-08', true, null]]);
+});

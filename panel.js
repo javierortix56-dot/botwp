@@ -102,12 +102,16 @@ function paginaInicio(e) {
 <h1>Hola${e.nombre ? `, ${escapar(e.nombre)}` : ''} 👋</h1>
 <p class="sub">Tu asistente junta lo que tenés que resolver de WhatsApp, Gmail y tu agenda, y te lo manda dos veces por día.</p>
 
+<a class="btn primario" href="/app" style="margin-top:16px">📱 Abrir la app</a>
+<p class="ayuda" style="margin:6px 4px 0">En el iPhone: abrila en Safari → Compartir → «Agregar a inicio».</p>
+
 <h2>Tu asistente</h2>
 <div class="card" style="padding:4px 16px">
   <ul class="lista">
     <li><a href="/pendientes"><span>📌 Pendientes</span><small>${e.nPendientes == null ? '' : `${escapar(e.nPendientes)} abiertos `}›</small></a></li>
     <li><a href="/cumples"><span>🎂 Cumpleaños</span><small>${e.nCumplesSinMarcar ? `${escapar(e.nCumplesSinMarcar)} para marcar ` : ''}›</small></a></li>
     <li><a href="/google"><span>📧 Gmail y Calendar</span><small>${escapar(e.google || 'sin conectar')} ›</small></a></li>
+    <li><a href="/iphone"><span>📱 Calendario del iPhone</span><small>${escapar(e.iphone || 'sin conectar')} ›</small></a></li>
   </ul>
 </div>
 
@@ -392,8 +396,36 @@ function paginaGoogle({ script = '', ultima = null, resumen = '' } = {}) {
   });
 }
 
+/**
+ * Pasos para el Atajo de iOS que manda el calendario Cumpleaños y la agenda del
+ * iPhone. url y clave van listas para copiar.
+ */
+function paginaIphone({ url = '', clave = '', ultima = null, resumen = '' } = {}) {
+  const copiar = (id, valor, etiqueta) => `<div style="display:flex;gap:8px;margin:6px 0 14px"><input type="text" id="${id}" readonly value="${escapar(valor)}" style="font:13px ui-monospace,Menlo,monospace"><button class="btn" type="button" style="width:auto;padding:8px 12px" onclick="navigator.clipboard.writeText(document.getElementById('${id}').value);this.textContent='✓'">${etiqueta}</button></div>`;
+  const paso = (n, titulo, cuerpo) => `<div class="chat"><div class="chat-nombre"><span>${n}. ${titulo}</span></div><div class="sub" style="font-size:.92rem">${cuerpo}</div></div>`;
+  return layout({
+    titulo: 'iPhone',
+    volver: '/',
+    cuerpo: `<h1>📱 Calendario y cumpleaños del iPhone</h1>
+<div class="aviso ${ultima ? 'ok' : 'alerta'}">${ultima ? `Conectado · último envío ${escapar(ultima)}${resumen ? ` · ${escapar(resumen)}` : ''}` : 'Todavía no recibí nada del iPhone.'}</div>
+<p class="sub">Un Atajo de la app <b>Atajos</b> lee el calendario <b>Cumpleaños</b> (incluye los que vienen de Contactos de iCloud, Google o Facebook) y tu agenda de 14 días, y se los manda al bot todas las mañanas. No usa contraseñas. Se arma una sola vez (~10 min).</p>
+<h2>Tus datos para el Atajo</h2>
+<div class="card"><label>URL</label>${copiar('u', `${url}/ingesta`, 'Copiar')}<label>Clave (va en el encabezado X-Clave)</label>${copiar('k', clave, 'Copiar')}<p class="ayuda" style="margin:0">⚠️ La clave abre tu panel: no la compartas.</p></div>
+<h2>Armar el Atajo «BotWP»</h2>
+<div class="card">
+${paso(1, 'Cumpleaños', 'Atajos → <b>+</b> → agregá <b>Buscar eventos del calendario</b>. Tocá «Agregar filtro»: <b>Calendario</b> · es · <b>Cumpleaños</b>; otro filtro: <b>Fecha de inicio</b> · está en los próximos · <b>365 días</b>. Desactivá «Limitar».')}
+${paso(2, 'Una línea por cumpleaños', 'Agregá <b>Repetir con cada</b> (con los eventos del paso 1). Adentro, agregá <b>Texto</b> y escribí: <code>Elemento de repetición › Título</code> <b>|</b> <code>Elemento de repetición › Fecha de inicio</code>. Tocá la fecha → Formato <b>Personalizado</b> → <code>yyyy-MM-dd</code>.')}
+${paso(3, 'Juntar', 'Debajo de «Fin de la repetición», agregá <b>Combinar texto</b> con «Resultados de repetición», separador <b>Nueva línea</b>.')}
+${paso(4, 'Agenda', 'Agregá otro <b>Buscar eventos del calendario</b>: <b>Fecha de inicio</b> · está en los próximos · <b>14 días</b>; <b>Calendario</b> · no es · <b>Cumpleaños</b>. Repetí los pasos 2 y 3 con este texto: <code>Título</code> <b>|</b> <code>Fecha de inicio</code> (formato <code>yyyy-MM-dd HH:mm</code>) <b>|</b> <code>Ubicación</code>.')}
+${paso(5, 'Mandar al bot', 'Agregá <b>Obtener contenido de URL</b>. URL: la de arriba. Tocá «Mostrar más»: Método <b>POST</b>; Encabezados → agregá <code>X-Clave</code> con tu clave; Cuerpo de la solicitud <b>JSON</b> con 3 campos de texto: <code>fuente</code> = <code>iphone</code>, <code>cumples_texto</code> = el texto combinado del paso 3, <code>agenda_texto</code> = el del paso 4.')}
+${paso(6, 'Probar', 'Tocá ▶︎. La primera vez pide permiso para el calendario y para conectarse con el bot: elegí <b>Permitir siempre</b>. Esta página tiene que pasar a «Conectado».')}
+${paso(7, 'Todos los días, solo', 'Atajos → <b>Automatización</b> → <b>+</b> → <b>Hora del día</b> 07:00, diariamente → <b>Ejecutar inmediatamente</b> → elegí el atajo «BotWP».')}
+</div>`,
+  });
+}
+
 module.exports = {
-  paginaPendientes, paginaCumples, paginaGoogle,
+  paginaIphone, paginaPendientes, paginaCumples, paginaGoogle,
   escapar, layout, paginaInicio, paginaAccion, paginaReportes, paginaReporte, paginaNoEncontrado,
   paginaAcceso, paginaQR, paginaEstado, paginaSesion, paginaConfigurar,
 };

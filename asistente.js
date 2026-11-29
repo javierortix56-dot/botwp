@@ -189,6 +189,69 @@ function seccionCumples(cumples, { hoy = hoyISO(), dias = 7, maxSinMarcar = 6, r
   return lineas.join('\n');
 }
 
+// ── iPhone (Atajos de iOS) ──────────────────────────────────────────────────
+// El Atajo manda texto plano, una línea por ítem, porque armar JSON en Atajos es
+// engorroso. Cumpleaños: "Título|AAAA-MM-DD". Agenda: "Título|AAAA-MM-DD HH:MM|Lugar".
+
+// "Cumpleaños de Juan Pérez", "40.º cumpleaños de Juan", "Juan Pérez’s Birthday" → "Juan Pérez"
+function nombreDeCumple(titulo) {
+  return String(titulo || '')
+    .replace(/^\s*(?:\d+\s*[.º°ª]*\s*)?cumplea(?:ñ|n)os(?:\s+n[uú]mero\s+\d+)?\s+de\s+/i, '')
+    .replace(/^\s*(?:happy\s+)?birthday\s+of\s+/i, '')
+    .replace(/[’']s\s+(?:\d+(?:st|nd|rd|th)\s+)?birthday\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Fecha en los formatos que puede mandar un Atajo: 2026-12-04, 2026-12-04 18:30,
+// 4/12/2026, 4/12/2026 18:30 o 2026-12-04T18:30:00-03:00.
+function fechaDeAtajo(s) {
+  const t = String(s || '').trim();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/.exec(t);
+  if (!m) {
+    const d = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})(?:,?\s+(\d{1,2}):(\d{2}))?/.exec(t);
+    if (d) m = [d[0], d[3].length === 2 ? `20${d[3]}` : d[3], d[2], d[1], d[4], d[5]];
+  }
+  if (!m) return null;
+  const [anio, mes, dia] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (!(mes >= 1 && mes <= 12 && dia >= 1 && dia <= 31)) return null;
+  const iso = `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  return { iso, dia, mes, hora: m[4] != null ? `${String(Number(m[4])).padStart(2, '0')}:${m[5]}` : null };
+}
+
+/** Líneas "Título|fecha" del calendario Cumpleaños → [{ nombre, dia, mes }] sin repetir. */
+function parsearCumplesTexto(texto) {
+  const vistos = new Set();
+  const out = [];
+  for (const linea of String(texto || '').split(/\r?\n/)) {
+    const [titulo, fecha] = linea.split('|');
+    const nombre = nombreDeCumple(titulo);
+    const f = fechaDeAtajo(fecha);
+    if (!nombre || !f) continue;
+    const k = `${normalizarNombre(nombre)}|${f.dia}|${f.mes}`;
+    if (vistos.has(k)) continue;
+    vistos.add(k);
+    out.push({ nombre: nombre.slice(0, 80), dia: f.dia, mes: f.mes });
+  }
+  return out;
+}
+
+/** Líneas "Título|fecha[ hora]|lugar" → eventos para la agenda. */
+function parsearAgendaTexto(texto) {
+  const out = [];
+  for (const linea of String(texto || '').split(/\r?\n/)) {
+    const [titulo, fecha, lugar] = linea.split('|');
+    const f = fechaDeAtajo(fecha);
+    const t = String(titulo || '').trim();
+    if (!t || !f) continue;
+    // Atajos manda los eventos de todo el día con hora 00:00.
+    const hora = f.hora && f.hora !== '00:00' ? f.hora : null;
+    const inicio = hora ? `${f.iso} ${hora}` : f.iso;
+    out.push({ id: `ios:${inicio}|${normalizarNombre(t).slice(0, 60)}`, titulo: t.slice(0, 200), inicio, todo_el_dia: !hora, lugar: String(lugar || '').trim() || null });
+  }
+  return out;
+}
+
 // ── Pendientes ──────────────────────────────────────────────────────────────
 
 const ICONO_TIPO = { accion: '🔴', pago: '💰', responder: '💬', mail: '📧', recordatorio: '📝', evento: '📅' };
@@ -269,6 +332,7 @@ function parsearComando(texto, hoy = hoyISO()) {
   if (/^(pendientes|lista|que tengo|que tengo pendiente)$/.test(t)) return { tipo: 'lista' };
   if (/^cumples?$/.test(t)) return { tipo: 'cumples' };
   if (/^(resumen|resumi|resumime)$/.test(t)) return { tipo: 'resumen' };
+  if (/^(app|panel|link|aplicacion)$/.test(t)) return { tipo: 'app' };
 
   let m;
   if ((m = /^(listo|lista|hecho|hecha|ya esta|resuelto|resuelta|ok|cerrar|cerra|pagado|pague)\s*#?([\d\s,y#]+)$/.exec(t))) {
@@ -322,6 +386,7 @@ function textoAyuda() {
     '• *cumple sí 12* / *cumple no 12* — marcar si te importa',
     '• *cumple Martín 14/3* — agregar uno',
     '• *resumen* — un resumen ahora',
+    '• *app* — el link a tu app',
     '',
     'También podés escribir normal: «ya hablé con Marta», «pagué la cuota del club», «¿qué dijeron del acto?».',
   ].join('\n');
@@ -392,5 +457,5 @@ module.exports = {
   TZ, SEPARADOR, hoyISO, sinAcentos, normalizarNombre, recortar, claveTema, sumarDias, diasEntre,
   fechaDesdeTexto, fechaCorta, urgencia, proximoCumple, cumpleConocido, seccionCumples,
   ordenarPendientes, lineaPendiente, seccionPendientes, seccionAgenda, parsearComando, textoAyuda,
-  seccionGruposCorta, formatearBrief, ICONO_TIPO,
+  seccionGruposCorta, formatearBrief, ICONO_TIPO, nombreDeCumple, fechaDeAtajo, parsearCumplesTexto, parsearAgendaTexto,
 };
