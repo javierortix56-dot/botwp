@@ -6,7 +6,8 @@ El bot dejó de ser un resumidor de WhatsApp: es un asistente que junta lo que J
 - **Comandos en el chat propio** (`whatsapp.js` → `onComando`, lógica en `asistente.js`): «listo 3», «posponer 3 viernes», «recordame…», «cumple sí 12», preguntas libres. Lo rápido se resuelve sin IA; lo demás con `interpretarComando`. El bot responde SOLO en el chat de JO consigo mismo, nunca a terceros.
 - **Gmail + Calendar + cumpleaños de Contactos** vía Apps Script en la cuenta de JO (`apps-script/BotWP.gs`, instrucciones con la clave ya puesta en `/google`) → `POST /ingesta` con header `X-Clave`. El bot nunca tiene credenciales de Google.
 - **Cumpleaños** (tabla `cumples`): `interesa` 1/0/NULL; JO marca desde WhatsApp o `/cumples`. Se detectan también en los chats («feliz cumple X») y se sugieren (⭐) los de gente con la que habla.
-- **App** (`app.js`, ruta `/app`, API `/api/*`): interfaz principal, instalable en el iPhone (Safari → «Agregar a inicio»; el manifiesto lleva la clave en `start_url` porque la app instalada no comparte cookies con Safari). Pantallas Hoy, Pendientes, Cumples, Preguntar y Más; sin dependencias ni build.
+- **App** (`app.js`, ruta `/app`, API `/api/*`): interfaz principal, instalable en el iPhone (Safari → «Agregar a inicio»; el manifiesto lleva la clave en `start_url` porque la app instalada no comparte cookies con Safari). Mismo lenguaje visual que FinanzasClaude (paleta nórdica, vidrio, dock flotante con botón central, tarjeta héroe, hojas inferiores, fuente Geist). Pestañas Hoy, Pendientes, Cumples y Análisis; el botón central abre el asistente (nuevo pendiente o pregunta) y el engranaje, Ajustes. Sin dependencias ni build: el JS del cliente es una función real (`cliente`) que se inyecta con `toString()`, y los gráficos son SVG propios.
+- **Análisis** (`analitica.js`, `/api/analisis?dias=7|30|90`): métricas puras sobre la base (pendientes creados vs. cerrados, tasa y días para cerrar, origen, mensajes por día, chats con más movimiento, mapa de calor día/hora, tiempo de respuesta en individuales, cumpleaños por mes) e insights armados con reglas. No usa Gemini.
 - **Notificaciones** (`config.json` → `notificaciones.canal`): `"ntfy"` (default: el resumen sale como push corto con botón a la app y WhatsApp queda solo para comandos), `"whatsapp"` o `"ambos"`. Sin `NTFY_TOPIC` cae siempre a WhatsApp.
 - **iPhone**: un Atajo de iOS (pasos en `/iphone`) manda el calendario Cumpleaños y la agenda de 14 días a `/ingesta` con `fuente: "iphone"`, como texto por líneas. No pisa lo de Google y no duplica cumpleaños iguales.
 - **Brief**: pendientes numerados + agenda 7 días + cumpleaños + un resumen corto por grupo (máx. `asistente.temas_por_grupo`, catálogos como conteo por rubro). El detalle completo va al panel.
@@ -39,6 +40,7 @@ formato.js     → formato puro de la sección de grupos, intereses y detalle (c
 panel.js       → páginas HTML del panel web (funciones puras, un solo estilo, mobile-first)
 analisis.js    → motor de análisis por conversación (estado consolidado por chat)
 app.js         → la app (HTML + JS del cliente en un solo archivo) y su manifiesto; app-icono.png es el ícono
+analitica.js   → métricas de la pestaña Análisis (funciones puras, con tests)
 asistente.js   → lógica pura del asistente: comandos, fechas en castellano, cumpleaños, secciones del brief (con tests)
 apps-script/   → BotWP.gs: script para la cuenta de Google de JO (Gmail, Calendar, Contactos → /ingesta)
 config.json    → configuración editable por el usuario

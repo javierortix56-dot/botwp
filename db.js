@@ -1054,7 +1054,40 @@ async function buscarMensajes(palabras, { dias = 30, limite = 80 } = {}) {
   }
 }
 
+// ── Analítica (pestaña Análisis de la app) ──────────────────────────────────
+
+/** Pendientes que importan para un período: abiertos, o creados/cerrados desde `desde`. */
+async function obtenerPendientesParaAnalisis(desde) {
+  try {
+    const r = await dbExecute({
+      sql: `SELECT id, tipo, fuente, estado, fecha_limite, creado_en, cerrado_en FROM pendientes
+            WHERE estado = 'abierto' OR creado_en >= ? OR cerrado_en >= ?`,
+      args: [desde, desde],
+    }, 'analisis-pendientes');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error leyendo pendientes para análisis:`, err.message);
+    return [];
+  }
+}
+
+/** Mensajes desde `desde` (solo lo necesario para contar), con tope de filas. */
+async function obtenerActividad(desde, limite = 40000) {
+  try {
+    const r = await dbExecute({
+      sql: `SELECT chat_id, chat_nombre, es_propio, timestamp FROM mensajes WHERE timestamp >= ? ORDER BY timestamp DESC LIMIT ?`,
+      args: [desde, limite],
+    }, 'analisis-actividad');
+    return r.rows;
+  } catch (err) {
+    console.error(`[DB] Error leyendo actividad:`, err.message);
+    return [];
+  }
+}
+
 module.exports = {
+  obtenerPendientesParaAnalisis,
+  obtenerActividad,
   guardarPendiente,
   obtenerPendientes,
   obtenerPendientesCerrados,
