@@ -453,8 +453,9 @@ async function detectarCumplesEnChats({ vueltas = config.asistente?.cumples_vuel
   let desde = Number(await obtenerAjuste('cumples_ultimo_id')) || 0;
   let nuevos = 0;
   let marcados = 0;
+  let tanda = TANDA_CUMPLES;
   for (let vuelta = 0; vuelta < vueltas; vuelta++) {
-    const msgs = await obtenerMensajesCumple(desde, TANDA_CUMPLES);
+    const msgs = await obtenerMensajesCumple(desde, tanda);
     if (!msgs.length) break;
     const hallados = await detectarCumples(msgs);
     if (hallados === null) {
@@ -496,9 +497,17 @@ async function detectarCumplesEnChats({ vueltas = config.asistente?.cumples_vuel
       });
       if (r?.nuevo) { nuevos++; conocidos.push({ id: r.id, nombre: h.nombre, interesa: h.saludo_propio ? 1 : null }); }
     }
+    // Respuesta cortada: lo rescatado ya quedó guardado, pero lo que quedó
+    // afuera se perdería si el cursor avanza. Se repite la misma tanda en
+    // mitades (los ya guardados no se duplican) hasta 5 mensajes.
+    if (hallados.cortado && msgs.length > 5) {
+      tanda = Math.ceil(msgs.length / 2);
+      console.warn(`[Cumples] Respuesta cortada: repito la tanda de a ${tanda} mensajes`);
+      continue;
+    }
     desde = Number(msgs.at(-1).id);
     await guardarAjuste('cumples_ultimo_id', desde);
-    if (msgs.length < TANDA_CUMPLES) break;
+    if (msgs.length < tanda) break;
   }
   if (nuevos || marcados) console.log(`[Cumples] En tus chats: ${nuevos} cumpleaños nuevos y ${marcados} que ya tenías marcados como importantes (los saludaste)`);
   return nuevos;

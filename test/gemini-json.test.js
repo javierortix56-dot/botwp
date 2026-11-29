@@ -15,6 +15,8 @@ test('array completo, con bloque de código', () => {
 
 test('array cortado: se quedan los objetos completos', () => {
   assert.deepEqual(parsearJSON('[{"nombre":"Marta","dia":1},{"nombre":"Juan","dia":2},{"nombre":"Lu'), [{ nombre: 'Marta', dia: 1 }, { nombre: 'Juan', dia: 2 }]);
+  assert.equal(parsearJSON('[{"a":1},{"a":').cortado, true, 'queda marcado para reintentar');
+  assert.equal(parsearJSON('[{"a":1}]').cortado, undefined);
   assert.deepEqual(parsearJSON('['), []);
   assert.throws(() => parsearJSON('no es json'), /Respuesta inesperada/);
 });

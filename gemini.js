@@ -311,7 +311,12 @@ function parsearJSON(texto, tipo = 'array') {
   if (tipo === 'array' && limpio.startsWith('[')) {
     const corte = limpio.lastIndexOf('}');
     if (corte > 0) {
-      try { return JSON.parse(`${limpio.slice(0, corte + 1)}]`); } catch {}
+      try {
+        const rescatado = JSON.parse(`${limpio.slice(0, corte + 1)}]`);
+        // Se marca: quien llama decide si reintenta lo que quedó afuera.
+        Object.defineProperty(rescatado, 'cortado', { value: true });
+        return rescatado;
+      } catch {}
     }
     if (/^\[\s*$/.test(limpio)) return [];
   }
@@ -377,9 +382,11 @@ Respondé SOLO un array JSON (puede ser []): [{"nombre":"Marta","dia":14,"mes":3
 MENSAJES: ${JSON.stringify(datos)}`;
   try {
     const r = parsearJSON(await callGemini(prompt, { tipo: 'cumples', json: true }));
-    return (Array.isArray(r) ? r : [])
+    const lista = (Array.isArray(r) ? r : [])
       .filter((x) => x && textoONull(x.nombre) && Number.isInteger(x.dia) && Number.isInteger(x.mes) && x.dia >= 1 && x.dia <= 31 && x.mes >= 1 && x.mes <= 12)
       .map((x) => ({ nombre: x.nombre.trim().slice(0, 80), dia: x.dia, mes: x.mes, chat: textoONull(x.chat), saludo_propio: x.saludo_propio === true }));
+    if (r?.cortado) Object.defineProperty(lista, 'cortado', { value: true });
+    return lista;
   } catch (err) {
     console.error(`[Gemini] Error detectando cumpleaños:`, err.message);
     return null;
