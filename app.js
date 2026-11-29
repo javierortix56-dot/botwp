@@ -349,6 +349,11 @@ main{overflow-x:clip}
 .tit,.sub,.tema,.cita blockquote,.titular,.nom{overflow-wrap:anywhere}
 .seg.compacto button{min-width:0;overflow:hidden;text-overflow:ellipsis}
 
+/* Zonas de toque cómodas (≥ 36 px) sin cambiar cómo se ven. */
+.seccion a,.seccion button,button.link{display:inline-block;padding:9px 0;margin:-9px 0}
+.cumple-card .nom{padding:6px 0;margin:-6px 0}
+.cinta{gap:2px}.cinta button{padding:0 2px}
+
 .toast{position:fixed;left:50%;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 74px);transform:translate(-50%,16px);opacity:0;z-index:70;border-radius:14px;padding:10px 14px;display:flex;gap:14px;align-items:center;font-size:13.5px;font-weight:550;transition:all .25s;pointer-events:none;background:#1f2328;color:#f3f1ec;box-shadow:var(--shadow-lift);max-width:92vw}
 .toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 body.con-sel .toast{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 136px)}
