@@ -140,3 +140,10 @@ test('iPhone: títulos del calendario Cumpleaños en castellano e inglés, y age
   const ag = a.parsearAgendaTexto('Dentista|2026-12-02 18:30|Av. Santa Fe\nFeriado|2026-12-08 00:00|\nsin fecha|');
   assert.deepEqual(ag.map((e) => [e.titulo, e.inicio, e.todo_el_dia, e.lugar]), [['Dentista', '2026-12-02 18:30', false, 'Av. Santa Fe'], ['Feriado', '2026-12-08', true, null]]);
 });
+
+test('misma fecha anual con tolerancia, también entre el 31/12 y el 1/1', () => {
+  assert.equal(a.mismaFechaAnual(13, 5, 13, 5), true);
+  assert.equal(a.mismaFechaAnual(13, 5, 14, 5, 1), true);
+  assert.equal(a.mismaFechaAnual(13, 5, 15, 5, 1), false);
+  assert.equal(a.mismaFechaAnual(31, 12, 1, 1, 1), true);
+});

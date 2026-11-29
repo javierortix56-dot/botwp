@@ -88,7 +88,12 @@ const stubs = {
     generarTitular: async () => 'Hoy vence la autorización.',
     filtrarSinResponder: async (chats) => chats.filter((c) => c.chatId === 'p@s.whatsapp.net').map((c) => ({ chatId: c.chatId, que_piden: 'Pregunta si vas el sábado' })),
     analizarCorreos: async (correos) => correos.map((c) => (/Visa/.test(c.asunto) ? { id: c.gmail_id, clase: 'vencimiento', titulo: 'Pagar resumen Visa $185.000', fecha_limite: sumar(3) } : { id: c.gmail_id, clase: 'descartar', titulo: c.asunto, fecha_limite: null })),
-    detectarCumples: async (msgs) => (msgs.some((m) => /Lucía/.test(m.cuerpo)) ? [{ nombre: 'Lucía', dia: 20, mes: 11, chat: '5° GRADO MIXTO', saludo_propio: false }] : []),
+    detectarCumples: async (msgs) => [
+      ...(msgs.some((m) => /Lucía/.test(m.cuerpo)) ? [{ nombre: 'Lucía', dia: 20, mes: 11, chat: '5° GRADO MIXTO', saludo_propio: false }] : []),
+      ...(msgs.some((m) => /Santi/.test(m.cuerpo)) ? [{ nombre: 'Santi Loose', dia: 13, mes: 5, chat: 'Santi Loose', saludo_propio: true }] : []),
+      ...(msgs.some((m) => /Facebook/.test(m.cuerpo)) ? [{ nombre: 'Contacto de Facebook', dia: 1, mes: 1, chat: 'X', saludo_propio: true }] : []),
+      ...(msgs.some((m) => /Marta/.test(m.cuerpo)) ? [{ nombre: 'Marta', dia: 3, mes: 4, chat: 'Marta', saludo_propio: true }] : []),
+    ],
     interpretarComando: async (texto, pendientes) => {
       capturas.comandos.push(texto);
       if (/hablé con Pedro/.test(texto)) return { accion: 'cerrar', ids: pendientes.filter((p) => p.origen === 'Pedro').map((p) => Number(p.id)), buscar: [] };
@@ -279,6 +284,27 @@ test('un chat cerrado vuelve si la otra persona escribe de nuevo; una respuesta 
   assert.ok(!(await abiertos()).some((p) => p.tipo === 'responder'), 'una llamada atendida cuenta como respuesta');
 });
 
+test('si saludaste a alguien que ya estaba en Google, queda marcado como importante (salvo que lo hayas ocultado)', async () => {
+  await db.guardarCumple({ clave: 'g:people/santi', nombre: 'Cumpleaños de Santi Loose'.replace('Cumpleaños de ', ''), dia: 13, mes: 5, fuente: 'google' });
+  await msg('s@s.whatsapp.net', 'Santi Loose', 'JO', '¡Feliz cumple Santi! Abrazo grande', 3600, true);
+  await msg('f@s.whatsapp.net', 'FB', 'JO', 'Feliz cumple Contacto de Facebook', 3600, true);
+  await digest();
+  const cumples = await db.obtenerCumples();
+  assert.equal(Number(cumples.find((c) => c.nombre === 'Santi Loose').interesa), 1);
+  assert.equal(cumples.filter((c) => /Santi/.test(c.nombre)).length, 1, 'no se duplica');
+  assert.equal(Number(cumples.find((c) => c.nombre === 'Contacto de Facebook').interesa), 0, 'un «no» tuyo se respeta');
+});
+
+test('un saludo a un nombre de pila solo marca si hay una única persona con esa fecha', async () => {
+  const a = await db.guardarCumple({ clave: 'g:marta1', nombre: 'Marta Gómez', dia: 3, mes: 4, fuente: 'google' });
+  const b = await db.guardarCumple({ clave: 'g:marta2', nombre: 'Marta Ruiz', dia: 20, mes: 9, fuente: 'google' });
+  await msg('m@s.whatsapp.net', 'Marta', 'JO', 'Feliz cumple Marta!!', 3600, true);
+  await digest();
+  const cumples = await db.obtenerCumples();
+  assert.equal(Number(cumples.find((c) => c.id === a.id).interesa), 1, 'la Marta que cumple ese día');
+  assert.equal(cumples.find((c) => c.id === b.id).interesa, null, 'la otra Marta no se toca');
+});
+
 test('los recordatorios con hora avisan una sola vez', async () => {
   const minutoPasado = new Date(Date.now() - 60000).toLocaleString('sv-SE', { timeZone: TZ }).slice(0, 16);
   const r = await db.guardarPendiente({ clave: 'manual:prueba', tipo: 'recordatorio', titulo: 'Sacar la basura', fuente: 'manual', fecha_limite: minutoPasado });
@@ -309,7 +335,7 @@ test('panel: pendientes, cumpleaños y Google', async () => {
   assert.match(conPan.body, /Comprar &lt;b&gt;pan&lt;\/b&gt;/, 'escapado');
 
   const c = await llamar('/cumples');
-  assert.match(c.body, /Te importan \(2\)/, 'Mamá y Martín');
+  assert.match(c.body, /Te importan \(4\)/, 'Mamá, Martín, Santi y Marta Gómez (los saludaste)');
   assert.match(c.body, /No te importan \(1\)/);
   const lucia = (await db.obtenerCumples()).find((x) => x.nombre === 'Lucía');
   const form = new URLSearchParams();
@@ -323,8 +349,19 @@ test('panel: pendientes, cumpleaños y Google', async () => {
   assert.match(g.body, /const BOT_CLAVE = &#39;clave-de-prueba&#39;/);
   assert.match(g.body, /Conectado · último envío/);
 
-  const inicio = await llamar('/');
+  const raiz = await llamar('/');
+  assert.equal(raiz.statusCode, 302, 'la raíz lleva a la app');
+  assert.equal(raiz.headers.Location, '/app');
+  const inicio = await llamar('/panel');
   assert.match(inicio.body, /Hola, JO/);
+  assert.match(inicio.body, /Calendario del iPhone<\/span><small>vía Google/, 'el iPhone entra por Google');
+
+  const estado = JSON.parse((await llamar('/api/estado')).body);
+  assert.equal(estado.whatsapp, 'conectado');
+  assert.ok(estado.google && estado.google.atrasado === false);
+  assert.ok(estado.iphone, 'iPhone conectado (por Atajo o por Google)');
+  assert.equal(estado.notificaciones, 'ambos');
+  assert.equal((await llamar('/api/estado', 'GET', null, { cookie: null })).statusCode, 401);
   assert.match(inicio.body, /📌 Pendientes<\/span><small>\d+ abiertos/);
   assert.match(inicio.body, /<b>3 <small[^>]*>\/ 900<\/small><\/b>/, 'uso de Gemini');
 });

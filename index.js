@@ -437,30 +437,47 @@ async function procesarCorreos() {
  * mismo saludaste, se marcan como importantes. Avanza por id de mensaje, como
  * mucho 3 llamadas a Gemini por digest.
  */
-async function detectarCumplesEnChats() {
+async function detectarCumplesEnChats({ vueltas = config.asistente?.cumples_vueltas ?? 10 } = {}) {
   let desde = Number(await obtenerAjuste('cumples_ultimo_id')) || 0;
   let nuevos = 0;
-  for (let vuelta = 0; vuelta < 3; vuelta++) {
+  let marcados = 0;
+  for (let vuelta = 0; vuelta < vueltas; vuelta++) {
     const msgs = await obtenerMensajesCumple(desde, 80);
     if (!msgs.length) break;
     const hallados = await detectarCumples(msgs);
     if (hallados === null) break; // falló Gemini: se reintenta en el próximo digest
     const conocidos = await obtenerCumples();
     for (const h of hallados) {
-      if (asistente.cumpleConocido(h.nombre, conocidos)) continue;
+      const yaEsta = asistente.cumpleConocido(h.nombre, conocidos);
+      if (yaEsta) {
+        // Ya lo tenías (Google, iPhone o manual): si lo saludaste vos, es señal de
+        // que te importa. Solo se marca si no hay dudas de quién es: una única
+        // persona con ese nombre cuyo cumpleaños cae en la fecha del saludo (±1
+        // día). Y solo si estaba sin marcar: un «no» tuyo se respeta.
+        if (h.saludo_propio) {
+          const candidatos = conocidos.filter((c) => c.id && asistente.cumpleConocido(h.nombre, [c]) && asistente.mismaFechaAnual(c.dia, c.mes, h.dia, h.mes, 1));
+          const unico = candidatos.length === 1 ? candidatos[0] : null;
+          if (unico && unico.interesa == null) {
+            await marcarCumples([unico.id], 1);
+            unico.interesa = 1;
+            marcados++;
+          }
+        }
+        continue;
+      }
       const r = await guardarCumple({
         clave: `wa:${asistente.normalizarNombre(h.nombre)}`,
         nombre: h.nombre, dia: h.dia, mes: h.mes, fuente: 'wa',
         nota: h.chat ? `visto en ${h.chat}` : 'visto en WhatsApp',
         interesa: h.saludo_propio ? 1 : null,
       });
-      if (r?.nuevo) { nuevos++; conocidos.push({ nombre: h.nombre }); }
+      if (r?.nuevo) { nuevos++; conocidos.push({ id: r.id, nombre: h.nombre, interesa: h.saludo_propio ? 1 : null }); }
     }
     desde = Number(msgs.at(-1).id);
     await guardarAjuste('cumples_ultimo_id', desde);
     if (msgs.length < 80) break;
   }
-  if (nuevos) console.log(`[Cumples] ${nuevos} cumpleaños nuevos detectados en tus chats`);
+  if (nuevos || marcados) console.log(`[Cumples] En tus chats: ${nuevos} cumpleaños nuevos y ${marcados} que ya tenías marcados como importantes (los saludaste)`);
   return nuevos;
 }
 
@@ -909,13 +926,13 @@ let ultimoEnvioLink = 0;
 async function enviarLinkPanel() {
   if (!clavePanel || Date.now() - ultimoEnvioLink < 10 * 60 * 1000) return 'espera';
   ultimoEnvioLink = Date.now();
-  const texto = `🔑 *Tu acceso al panel de BotWP*\n${linkPanel('/')}\n\n_Abrilo desde el teléfono o la compu que vas a usar: queda guardado por un año._`;
+  const texto = `🔑 *Tu acceso a la app de BotWP*\n${linkPanel('/app')}\n\n_Abrila en Safari desde el teléfono que vas a usar (queda guardada por un año) y, si querés, Compartir → «Agregar a inicio»._`;
   let porWhatsApp = false;
   if (estaConectado()) {
     try { porWhatsApp = await enviarTextoLibre(texto); } catch (err) { console.error(`[Panel] No se pudo mandar el link por WhatsApp:`, err.message); }
   }
   // ntfy solo como respaldo, cuando WhatsApp no está disponible.
-  if (!porWhatsApp) postNtfy('Acceso al panel de BotWP', texto.replace(/[*_]/g, ''), { prioridad: 'high', click: linkPanel('/') });
+  if (!porWhatsApp) postNtfy('Acceso a la app de BotWP', texto.replace(/[*_]/g, ''), { prioridad: 'high', click: linkPanel('/app') });
   console.log(`[Panel] Link de acceso enviado por ${porWhatsApp ? 'WhatsApp' : 'ntfy'}`);
   return 'enviado';
 }
@@ -950,7 +967,7 @@ async function estadoPanel() {
     nPendientes: abiertos.filter((p) => p.tipo !== 'evento').length,
     nCumplesSinMarcar: cumples.filter((c) => c.interesa == null).length,
     google: google?.ts ? haceCuantoCorto(google.ts) : null,
-    iphone: iphone?.ts ? haceCuantoCorto(iphone.ts) : null,
+    iphone: iphone?.ts ? haceCuantoCorto(iphone.ts) : google?.ts ? 'vía Google' : null,
     nombre: (config.nombre_dueno || '').trim(),
     conexion: estadoWA === 'conectado' ? 'conectado' : estadoWA === 'standby' ? 'standby' : 'reconectando',
     ultimoDigest: ultimo ? {
@@ -1063,6 +1080,24 @@ async function manejarApi(ruta, metodo, req, res, url) {
     try { cuerpo = JSON.parse((await leerCuerpo(req, 64 * 1024)) || '{}'); } catch { return responderJSON(res, { ok: false, error: 'JSON inválido' }, 400); }
   }
   if (ruta === '/api/hoy' && metodo === 'GET') return responderJSON(res, await datosHoy());
+
+  // Estado de las conexiones para Ajustes de la app.
+  if (ruta === '/api/estado' && metodo === 'GET') {
+    const [ultimo, enEspera, google, iphone] = await Promise.all([ultimoReporte('digest'), contarPendientes(), obtenerAjuste('google_ultima'), obtenerAjuste('iphone_ultima')]);
+    const ahora = Math.floor(Date.now() / 1000);
+    const horasGoogle = google?.ts ? (ahora - Number(google.ts)) / 3600 : null;
+    return responderJSON(res, {
+      whatsapp: estadoWA === 'conectado' ? 'conectado' : estadoWA === 'standby' ? 'en pausa' : estadoWA,
+      ultimoResumen: ultimo ? haceCuantoCorto(ultimo.creado_en) : null,
+      proximoResumen: proximoDigest(),
+      mensajesEnEspera: enEspera,
+      gemini: usoGemini(),
+      google: google?.ts ? { hace: haceCuantoCorto(google.ts), atrasado: horasGoogle > 14 } : null,
+      iphone: iphone?.ts ? { via: 'atajo', hace: haceCuantoCorto(iphone.ts) } : google?.ts ? { via: 'google' } : null,
+      notificaciones: canalResumen(),
+      ntfy: Boolean(process.env.NTFY_TOPIC),
+    });
+  }
 
   if (ruta === '/api/pendientes' && metodo === 'GET') {
     const [abiertos, cerrados] = await Promise.all([obtenerPendientes(), obtenerPendientesCerrados(14, 30)]);
@@ -1280,7 +1315,13 @@ function iniciarServidor() {
         return;
       }
 
+      // La app es la entrada principal; el panel completo vive en /panel.
       if (ruta === '/' && metodo === 'GET') {
+        redirigir(res, '/app');
+        return;
+      }
+
+      if (ruta === '/panel' && metodo === 'GET') {
         enviarHTML(res, panel.paginaInicio(await estadoPanel()));
         return;
       }
@@ -1767,6 +1808,9 @@ async function main() {
     cron.schedule(expr, () => generarDigest(), { timezone: 'America/Argentina/Buenos_Aires' });
   });
   console.log(`[Bot] Digest programado (America/Argentina/Buenos_Aires): ${horasDigest.join(' , ')}`);
+  // Al arrancar, revisa los chats guardados buscando cumpleaños (sin esperar al
+  // próximo resumen). Avanza con un cursor: si ya está al día, no gasta nada.
+  setTimeout(() => { detectarCumplesEnChats().catch((err) => console.error('[Cumples]', err.message)); }, 90 * 1000).unref?.();
   // Recordatorios con hora: se revisan cada 5 minutos.
   cron.schedule('*/5 * * * *', () => { avisarRecordatorios().catch((err) => console.error('[Recordatorio]', err.message)); }, { timezone: 'America/Argentina/Buenos_Aires' });
 }

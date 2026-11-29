@@ -139,6 +139,15 @@ function proximoCumple(dia, mes, hoy = hoyISO()) {
   return { iso, dias: diasEntre(hoy, iso) };
 }
 
+/** true si dos fechas día/mes están a `tolerancia` días o menos (cruzando fin de año). */
+function mismaFechaAnual(dia1, mes1, dia2, mes2, tolerancia = 0) {
+  const a = Date.UTC(2001, Number(mes1) - 1, Number(dia1));
+  const b = Date.UTC(2001, Number(mes2) - 1, Number(dia2));
+  if (Number.isNaN(a) || Number.isNaN(b)) return false;
+  const d = Math.abs(a - b) / 86400000;
+  return Math.min(d, 365 - d) <= tolerancia;
+}
+
 /** Busca un cumpleaños ya cargado con el mismo nombre (o uno contenido en el otro, si tiene 2+ palabras). */
 function cumpleConocido(nombre, cumples) {
   const n = normalizarNombre(nombre);
@@ -456,7 +465,7 @@ function formatearBrief({ nombre = '', etiqueta = '', titular = '', pendientes =
 
 module.exports = {
   TZ, SEPARADOR, hoyISO, sinAcentos, normalizarNombre, recortar, claveTema, sumarDias, diasEntre,
-  fechaDesdeTexto, fechaCorta, urgencia, proximoCumple, cumpleConocido, seccionCumples,
+  fechaDesdeTexto, fechaCorta, urgencia, proximoCumple, cumpleConocido, mismaFechaAnual, seccionCumples,
   ordenarPendientes, lineaPendiente, seccionPendientes, seccionAgenda, parsearComando, textoAyuda,
   seccionGruposCorta, formatearBrief, ICONO_TIPO, nombreDeCumple, fechaDeAtajo, parsearCumplesTexto, parsearAgendaTexto,
 };
