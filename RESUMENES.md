@@ -29,6 +29,9 @@ Rápidos, sin IA: `ayuda`, `pendientes`, `cumples`, `resumen`, `listo 3 5`, `des
 - Por defecto (`notificaciones.canal: "ntfy"`) el resumen ya no se manda por WhatsApp: llega una push de ntfy con lo de hoy y los 5 pendientes más urgentes, y el toque abre la app. Los recordatorios con hora también van por ntfy. WhatsApp sigue respondiendo comandos («app» devuelve el link).
 - El último resumen guarda titular, grupos e intereses en el ajuste `ultimo_brief`, que la app muestra; lo demás lo lee en vivo de la base.
 
+## Análisis
+Pestaña de la app con período de 7, 30 o 90 días (`/api/analisis`, `analitica.js`): pendientes cerrados (hechos y descartados) contra los nuevos, mediana de días para cerrar, comparación con el período anterior, abiertos por origen, mensajes recibidos por día o semana, chats con más mensajes, mapa de calor por día y hora (hora argentina), mediana de horas hasta que JO contesta en chats individuales (tope 7 días), cumpleaños por mes y uso de Gemini del día. Los «insights» salen de reglas, sin IA. Lo `ignorado` (chats que no esperaban respuesta) y los eventos no cuentan como pendientes.
+
 ## iPhone
 Atajo de iOS (pasos con URL y clave en `/iphone`), automatizado a las 7:00: `POST /ingesta` con `{ fuente: "iphone", cumples_texto, agenda_texto }`. Cumpleaños: líneas `Título|AAAA-MM-DD` («Cumpleaños de X», «X’s Birthday»); agenda: `Título|AAAA-MM-DD HH:MM|Lugar` (00:00 = todo el día). La agenda se reemplaza por fuente; un cumpleaños igual (nombre y fecha) a uno ya cargado no se duplica.
 

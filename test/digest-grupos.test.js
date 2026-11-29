@@ -419,6 +419,15 @@ test('app: página, manifiesto con acceso, ícono público y API', async () => {
   assert.equal(JSON.parse((await llamar('/api/cumples', 'POST', JSON.stringify({ accion: 'nada', ids: [rober.id] }))).body).ok, true);
   assert.equal((await db.obtenerCumples()).find((c) => c.id === rober.id).interesa, null, 'se puede desmarcar');
 
+  const anal = JSON.parse((await llamar('/api/analisis?dias=7')).body);
+  assert.equal(anal.dias, 7);
+  assert.ok(anal.pendientes.cerrados >= 1 && Array.isArray(anal.pendientes.serie) && anal.pendientes.serie.length === 7);
+  assert.equal(anal.actividad.calor.length, 7);
+  assert.ok(Array.isArray(anal.insights));
+  assert.equal(anal.gemini.limite, 900);
+  assert.equal((await llamar('/api/analisis', 'GET', null, { cookie: null })).statusCode, 401);
+  assert.equal(typeof JSON.parse((await llamar('/api/hoy')).body).semana.cerrados, 'number');
+
   const resp = JSON.parse((await llamar('/api/preguntar', 'POST', JSON.stringify({ texto: '¿qué dijeron del acto? <script>' }))).body);
   assert.match(resp.html, /el acto es mañana/);
   assert.equal(JSON.parse((await llamar('/api/pendientes', 'POST', '{roto')).body).ok, false);

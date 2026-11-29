@@ -68,7 +68,10 @@ const {
   reemplazarAgendaGoogle,
   obtenerAgendaGoogle,
   buscarMensajes,
+  obtenerPendientesParaAnalisis,
+  obtenerActividad,
 } = require('./db');
+const analitica = require('./analitica');
 const {
   iniciarCliente,
   enviarTextoLibre,
@@ -1021,7 +1024,9 @@ function cumpleParaApp(c, hoy) {
 
 async function datosHoy() {
   const hoy = asistente.hoyISO();
-  const [abiertos, agendaG, cumples, brief, ultimo] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples(), obtenerAjuste('ultimo_brief'), ultimoReporte('digest')]);
+  const ahora = Math.floor(Date.now() / 1000);
+  const [abiertos, agendaG, cumples, brief, ultimo, paraSemana] = await Promise.all([obtenerPendientes(), obtenerAgendaGoogle(), obtenerCumples(), obtenerAjuste('ultimo_brief'), ultimoReporte('digest'), obtenerPendientesParaAnalisis(ahora - 14 * 86400)]);
+  const semana = analitica.analizarPendientes(paraSemana, { ahora, dias: 7, hoy });
   const hasta = asistente.sumarDias(hoy, 7);
   const vistos = new Set();
   const agenda = eventosAgenda(abiertos, agendaG)
@@ -1047,6 +1052,7 @@ async function datosHoy() {
     intereses: brief?.intereses ? htmlDesdeTexto(brief.intereses) : '',
     ultimo: ultimo ? { id: Number(ultimo.id), hace: haceCuantoCorto(ultimo.creado_en), detalle: brief?.idDetalle || null } : null,
     whatsapp: estadoWA === 'conectado' ? 'conectado' : estadoWA,
+    semana: { cerrados: semana.cerrados, creados: semana.creados, cerradosPrev: semana.cerradosPrev },
   };
 }
 
@@ -1118,6 +1124,20 @@ async function manejarApi(ruta, metodo, req, res, url) {
     let respuesta;
     try { respuesta = await ejecutarComando(texto); } catch (err) { respuesta = '⚠️ Algo falló. Probá de nuevo en un rato.'; console.error('[App] Error en pregunta:', err.message); }
     return responderJSON(res, { ok: true, html: htmlDesdeTexto(respuesta || '🤔 No te entendí.').replace(/\n/g, '<br>') });
+  }
+
+  if (ruta === '/api/analisis' && metodo === 'GET') {
+    const dias = [7, 30, 90].includes(Number(url.searchParams.get('dias'))) ? Number(url.searchParams.get('dias')) : 30;
+    const ahora = Math.floor(Date.now() / 1000);
+    // Se lee el doble del período para comparar con el anterior.
+    const [pendientes, mensajes, cumples] = await Promise.all([
+      obtenerPendientesParaAnalisis(ahora - dias * 2 * 86400),
+      obtenerActividad(ahora - dias * 86400),
+      obtenerCumples(),
+    ]);
+    const datos = analitica.calcular({ pendientes, mensajes, cumples, ahora, dias, proximoCumple: asistente.proximoCumple });
+    datos.gemini = usoGemini();
+    return responderJSON(res, datos);
   }
 
   if (ruta === '/api/resumen' && metodo === 'POST') {
