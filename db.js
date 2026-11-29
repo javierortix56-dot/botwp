@@ -897,7 +897,8 @@ async function marcarCumples(ids, interesa) {
   if (!lista.length) return [];
   try {
     const ph = lista.map(() => '?').join(', ');
-    await dbExecute({ sql: `UPDATE cumples SET interesa = ? WHERE id IN (${ph})`, args: [interesa, ...lista] }, 'marcar-cumples');
+    // Una decisión tuya deja de ser «oculto por la limpieza automática».
+    await dbExecute({ sql: `UPDATE cumples SET interesa = ?, auto_oculto = 0 WHERE id IN (${ph})`, args: [interesa, ...lista] }, 'marcar-cumples');
     const r = await dbExecute({ sql: `SELECT * FROM cumples WHERE id IN (${ph})`, args: lista }, 'marcar-cumples-leer');
     return r.rows;
   } catch (err) {
@@ -1302,7 +1303,21 @@ async function unificarCumples(queda, duplicados) {
   }
 }
 
+/** Ocultos que JO ya vio y quiere dejar así: no se vuelven a ofrecer. */
+async function confirmarOcultos(ids) {
+  const lista = (ids || []).map(Number).filter((n) => n > 0);
+  if (!lista.length) return false;
+  try {
+    await dbExecute({ sql: `UPDATE cumples SET auto_oculto = 0 WHERE interesa = 0 AND id IN (${lista.map(() => '?').join(', ')})`, args: lista }, 'confirmar-ocultos');
+    return true;
+  } catch (err) {
+    console.error(`[DB] Error confirmando ocultos:`, err.message);
+    return false;
+  }
+}
+
 module.exports = {
+  confirmarOcultos,
   unificarCumples,
   REGEX_CUMPLE,
   repararNombresChats,
