@@ -481,6 +481,12 @@ async function iniciarCliente(callbacks = {}) {
 
   sock.ev.on('connection.update', async (update) => {
     const { connection, lastDisconnect, qr } = update;
+    // Hasta que WhatsApp termina de entregar lo pendiente (<ib><offline>),
+    // Baileys retiene los eventos: si esto no aparece tras conectar, ningún
+    // messages.upsert llega (conexión «sorda»).
+    if (update.receivedPendingNotifications === true) {
+      console.log(`[WA] WhatsApp terminó de entregar lo pendiente — eventos liberados`);
+    }
 
     if (qr) {
       console.log(`[WA] QR generado`);
@@ -524,6 +530,14 @@ async function iniciarCliente(callbacks = {}) {
       const code = lastDisconnect?.error?.output?.statusCode;
       const motivo = lastDisconnect?.error?.message ?? 'desconocido';
       console.warn(`[WA] Desconectado (${code}): ${motivo}`);
+      // En un «Stream Errored» WhatsApp dice qué stanza quedó sin ack
+      // (p. ej. <ack class="message" type="text"/>). Solo etiqueta y tipo:
+      // nunca el nodo entero (rule 13).
+      try {
+        const hijos = Array.isArray(lastDisconnect?.error?.data?.content) ? lastDisconnect.error.data.content : [];
+        const detalle = hijos.map((h) => `<${h.tag} class=${h.attrs?.class ?? '-'} type=${h.attrs?.type ?? '-'}>`).join(' ');
+        if (detalle) console.warn(`[WA] Detalle del corte: ${detalle}`);
+      } catch {}
       if (callbacks.onDesconectado) callbacks.onDesconectado(code, motivo);
 
       if (code === DisconnectReason.loggedOut) {
