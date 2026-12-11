@@ -334,6 +334,30 @@ async function iniciarCliente(callbacks = {}) {
 
   sock.ev.on('creds.update', saveCreds);
 
+  // WhatsApp empezó a mandar estados de contactos como stanzas <status> sueltas
+  // y Baileys 6.7.x no las confirma (ack). Sin ack, el servidor corta el stream
+  // cada ~50 min con «Stream Errored (ack)» y la conexión queda «sorda»: conectada
+  // pero sin entregar mensajes (messages.upsert nunca se dispara). Mismo ack que
+  // hace Baileys para otros stanzas (sendMessageAck) y que el fix upstream
+  // (WhiskeySockets/Baileys#2883) agrega para <status>.
+  let statusAckeados = 0;
+  sock.ws?.on?.('CB:status', async (node) => {
+    try {
+      const { id, from, participant, type } = node.attrs || {};
+      if (!id || !from) return;
+      const attrs = { id, to: from, class: 'status' };
+      if (participant) attrs.participant = participant;
+      if (type) attrs.type = type;
+      await sock.sendNode({ tag: 'ack', attrs });
+      statusAckeados++;
+      if (statusAckeados === 1 || statusAckeados % 200 === 0) {
+        console.log(`[WA] Estados de contactos confirmados (ack): ${statusAckeados} en esta conexión`);
+      }
+    } catch (err) {
+      console.warn(`[WA] No se pudo confirmar un estado de contacto:`, err.message);
+    }
+  });
+
   // Llamadas: si JO habló por teléfono con alguien, ese chat ya no está "sin
   // responder". Se guarda un marcador propio "[llamada]" en el chat, que cuenta
   // como respuesta igual que un audio o un sticker. Solo se ven las llamadas que
