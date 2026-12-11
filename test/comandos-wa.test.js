@@ -8,13 +8,15 @@ const { EventEmitter } = require('node:events');
 
 process.env.MY_WHATSAPP_ID = '5491100000000@c.us';
 
-const capturas = { guardados: [], enviados: [] };
+const capturas = { guardados: [], enviados: [], nodos: [] };
 let sock;
 const stubs = {
   '@whiskeysockets/baileys': {
     default: () => {
       sock = {
         ev: new EventEmitter(),
+        ws: new EventEmitter(),
+        async sendNode(nodo) { capturas.nodos.push(nodo); },
         user: { id: '5491100000000:7@s.whatsapp.net', lid: '99887766:7@lid' },
         async sendMessage(destino, contenido) {
           capturas.enviados.push(contenido.text);
@@ -63,6 +65,13 @@ test('arranque', async () => {
   sock.ev.emit('connection.update', { connection: 'open' });
   await pausa();
   assert.ok(wa.estaConectado());
+});
+
+test('los estados de contactos (<status>) se confirman con ack para que WhatsApp no corte el stream', async () => {
+  sock.ws.emit('CB:status', { tag: 'status', attrs: { id: 'S1', from: '5491122223333@s.whatsapp.net', type: 'text' } });
+  sock.ws.emit('CB:status', { tag: 'status', attrs: {} });
+  await pausa();
+  assert.deepEqual(capturas.nodos, [{ tag: 'ack', attrs: { id: 'S1', to: '5491122223333@s.whatsapp.net', class: 'status', type: 'text' } }]);
 });
 
 test('lo que escribís en tu chat (por número o por LID) es un comando y no se guarda', async () => {
